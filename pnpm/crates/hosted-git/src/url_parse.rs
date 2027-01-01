@@ -152,28 +152,18 @@ pub(super) struct UrlSegments {
     pub(super) representation: Representation,
 }
 
-/// Shortcut form: pull user/project out of the opaque path. Matches
-/// upstream's shortcut branch verbatim.
-pub(super) fn shortcut_segments(parsed: &ParsedUrl) -> UrlSegments {
-    let with_host = parsed.host
-        .as_deref()
-        .filter(|host| !host.is_empty())
-        .map(|host| {
-            let tail = parsed.pathname.strip_prefix('/').unwrap_or(&parsed.pathname);
-            if tail.is_empty() { host.to_string() } else { format!("{host}/{tail}") }
-        });
-    let mut pathname = with_host.as_deref().unwrap_or(parsed.pathname.as_str());
-    pathname = pathname.strip_prefix('/').unwrap_or(pathname);
-    // Strip auth from the path. Upstream notes "we ignore auth
-    // for shortcuts, so just trim it out".
-    if let Some(at) = pathname.find('@') {
-        pathname = &pathname[at + 1..];
-    }
-    let (user, project) = match pathname.rfind('/') {
-        Some(idx) => (percent_decode(&pathname[..idx]), percent_decode(&pathname[idx + 1..])),
-        None => (String::new(), percent_decode(pathname)),
+/// Shortcut form: pull user/project out of the opaque path, restoring a
+/// double-slash shortcut's host segment when it names an owner or group.
+pub(super) fn shortcut_segments(
+    host_type: HostedGitType,
+    parsed: &ParsedUrl,
+) -> Option<UrlSegments> {
+    let resolved = shortcut_path(host_type, parsed)?;
+    let (user, project) = match resolved.rfind('/') {
+        Some(idx) => (percent_decode(&resolved[..idx]), percent_decode(&resolved[idx + 1..])),
+        None => (String::new(), percent_decode(&resolved)),
     };
-    UrlSegments {
+    Some(UrlSegments {
         user,
         project: strip_dot_git(&project),
         committish: parsed.hash
@@ -181,7 +171,29 @@ pub(super) fn shortcut_segments(parsed: &ParsedUrl) -> UrlSegments {
             .map(|hash| percent_decode(hash.strip_prefix('#').unwrap_or(hash)))
             .filter(|committish| !committish.is_empty()),
         representation: Representation::Shortcut,
+    })
+}
+
+fn shortcut_path(host_type: HostedGitType, parsed: &ParsedUrl) -> Option<String> {
+    let tail = parsed.pathname.strip_prefix('/').unwrap_or(&parsed.pathname);
+    if let Some(host) = parsed.host.as_deref().filter(|host| !host.is_empty())
+        && HostedGitType::from_domain(host) != Some(host_type)
+    {
+        if percent_decode(host).contains(['@', '/']) {
+            return None;
+        }
+        if tail.is_empty() {
+            return (host_type == HostedGitType::Gist).then(|| host.to_string());
+        }
+        return Some(format!("{host}/{tail}"));
     }
+    // Strip auth from the path. Upstream notes "we ignore auth
+    // for shortcuts, so just trim it out".
+    let pathname = match tail.find('@') {
+        Some(at) => &tail[at + 1..],
+        None => tail,
+    };
+    Some(pathname.to_string())
 }
 
 pub(super) fn host_segments(host_type: HostedGitType, parsed: &ParsedUrl) -> Option<UrlSegments> {

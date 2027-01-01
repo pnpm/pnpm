@@ -217,7 +217,7 @@ impl HostedGit {
         let host_type = shortcut_type.or(domain_type)?;
 
         let segments = if shortcut_type.is_some() {
-            shortcut_segments(&parsed)
+            shortcut_segments(host_type, &parsed)?
         } else {
             if host_type == HostedGitType::Github && tree_path == TreePath::RefAndDirectory {
                 parsed.drop_tree_directory();

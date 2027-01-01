@@ -431,4 +431,28 @@ fn double_slash_shortcut_keeps_host_segment() {
     assert_eq!(bitbucket.host_type, HostedGitType::Bitbucket);
     assert_eq!(bitbucket.user, "owner");
     assert_eq!(bitbucket.project, "repo");
+
+    let own_domain = HostedGit::from_url("github://github.com/owner/repo").expect("recognised");
+    assert_eq!(own_domain.host_type, HostedGitType::Github);
+    assert_eq!(own_domain.user, "owner");
+    assert_eq!(own_domain.project, "repo");
+
+    let gist = HostedGit::from_url("gist://abc123").expect("recognised");
+    assert_eq!(gist.host_type, HostedGitType::Gist);
+    assert_eq!(gist.user, "");
+    assert_eq!(gist.project, "abc123");
+}
+
+#[test]
+fn double_slash_shortcut_rejects_missing_project_and_encoded_delimiters() {
+    for invalid in [
+        "github://owner",
+        "github://owner/",
+        "gitlab://group",
+        "bitbucket://owner/",
+        "github://foo%40bar/repo",
+        "github://foo%2Fbar/repo",
+    ] {
+        assert_eq!(HostedGit::from_url(invalid), None, "url: {invalid}");
+    }
 }
