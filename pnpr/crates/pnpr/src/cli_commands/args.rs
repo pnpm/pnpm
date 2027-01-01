@@ -1,6 +1,7 @@
 use clap::{
     Args,
     builder::BoolishValueParser,
+    parser::ValueSource,
 };
 use std::{
     net::SocketAddr,
@@ -45,7 +46,7 @@ pub struct ServerArgs {
 
 impl ServerArgs {
     #[must_use]
-    pub fn merge(mut self, other: Self) -> Self {
+    pub fn merge(mut self, other: Self, matches: &clap::ArgMatches) -> Self {
         if other.listen.is_some() {
             self.listen = other.listen;
         }
@@ -64,17 +65,17 @@ impl ServerArgs {
         if other.ui_dir.is_some() {
             self.ui_dir = other.ui_dir;
         }
-        if other.features.disable_registry {
-            self.features.disable_registry = true;
+        if matches.value_source("disable_registry") == Some(ValueSource::CommandLine) {
+            self.features.disable_registry = other.features.disable_registry;
         }
-        if other.features.disable_resolver {
-            self.features.disable_resolver = true;
+        if matches.value_source("disable_resolver") == Some(ValueSource::CommandLine) {
+            self.features.disable_resolver = other.features.disable_resolver;
         }
-        if other.features.disable_artifacts {
-            self.features.disable_artifacts = true;
+        if matches.value_source("disable_artifacts") == Some(ValueSource::CommandLine) {
+            self.features.disable_artifacts = other.features.disable_artifacts;
         }
-        if other.features.disable_pipeline {
-            self.features.disable_pipeline = true;
+        if matches.value_source("disable_pipeline") == Some(ValueSource::CommandLine) {
+            self.features.disable_pipeline = other.features.disable_pipeline;
         }
         self
     }

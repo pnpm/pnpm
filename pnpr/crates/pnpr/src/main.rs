@@ -104,7 +104,8 @@ async fn main() -> miette::Result<()> {
     let server_args = match args.command.take() {
         None => args.server,
         Some(Command::Serve(server)) => {
-            args.server.merge(without_env_values(server, matches.subcommand_matches("serve")))
+            let serve_matches = matches.subcommand_matches("serve").expect("serve matches");
+            args.server.merge(without_env_values(server, Some(serve_matches)), serve_matches)
         }
         Some(cmd) => return run_maintenance(cmd, args, auto_path).await,
     };
@@ -137,14 +138,12 @@ fn cli_matches(args: impl IntoIterator<Item = OsString>) -> Result<ArgMatches, c
             break;
         }
         if matches!(
-            args[index].to_str(),
-            Some(
-                "--osv"
-                    | "--disable-registry"
-                    | "--disable-resolver"
-                    | "--disable-artifacts"
-                    | "--disable-pipeline"
-            )
+            args[index].as_encoded_bytes(),
+            b"--osv"
+                | b"--disable-registry"
+                | b"--disable-resolver"
+                | b"--disable-artifacts"
+                | b"--disable-pipeline",
         ) && command
             .find_subcommand(&args[index + 1])
             .is_some()

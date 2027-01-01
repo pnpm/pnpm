@@ -89,13 +89,25 @@ fn disable_artifacts_sets_the_config_override() {
 #[test]
 fn boolean_flags_preserve_following_subcommands() {
     let _env = scrubbed_env();
-    for flag in [
+    let flags = [
         "--disable-registry",
         "--disable-resolver",
         "--disable-artifacts",
         "--disable-pipeline",
         "--osv",
-    ] {
+    ];
+    let command = Args::command();
+    let mut declared_flags: Vec<_> = command
+        .get_arguments()
+        .filter(|arg| arg.get_num_args() == Some(clap::builder::ValueRange::new(0..=1)))
+        .filter(|arg| arg.get_value_parser().type_id() == std::any::TypeId::of::<bool>())
+        .map(|arg| format!("--{}", arg.get_long().unwrap()))
+        .collect();
+    declared_flags.sort_unstable();
+    let mut expected_flags = flags;
+    expected_flags.sort_unstable();
+    assert_eq!(declared_flags, expected_flags);
+    for flag in flags {
         let matches = cli_matches(["pnpr", flag, "config", "check"].map(Into::into)).unwrap();
         let args = <Args as clap::FromArgMatches>::from_arg_matches(&matches).unwrap();
         assert!(
@@ -103,14 +115,14 @@ fn boolean_flags_preserve_following_subcommands() {
                 args.command,
                 Some(pnpr::Command::Config { action: pnpr::ConfigSubcommand::Check })
             ),
-            "{flag}"
+            "{flag}",
         );
         let enabled = match flag {
             "--disable-registry" => args.server.features.disable_registry,
             "--disable-resolver" => args.server.features.disable_resolver,
             "--disable-artifacts" => args.server.features.disable_artifacts,
             "--disable-pipeline" => args.server.features.disable_pipeline,
-            "--osv" => args.server.osv_options.osv == Some(true),
+            "--osv" => args.server.osv_options.osv.unwrap_or(false),
             _ => unreachable!(),
         };
         assert!(enabled, "{flag}");
@@ -416,10 +428,46 @@ fn an_env_var_read_by_serve_keeps_the_explicit_top_level_flag() {
         .unwrap();
     let mut args = <Args as clap::FromArgMatches>::from_arg_matches(&matches).unwrap();
     let Some(pnpr::Command::Serve(serve)) = args.command.take() else { panic!("expected serve") };
-    let merged = args.server.merge(without_env_values(serve, matches.subcommand_matches("serve")));
+    let merged = args.server.merge(
+        without_env_values(serve, matches.subcommand_matches("serve")),
+        matches.subcommand_matches("serve").unwrap(),
+    );
 
     assert_eq!(merged.listen, Some("0.0.0.0:4873".parse::<SocketAddr>().unwrap()));
     assert_eq!(merged.public_url.as_deref(), Some("https://env.example.com"));
+}
+
+#[test]
+fn explicit_feature_flags_override_environment_with_serve() {
+    let env = scrubbed_env();
+    for (flag, variable) in [
+        ("--disable-registry", "PNPR_DISABLE_REGISTRY"),
+        ("--disable-resolver", "PNPR_DISABLE_RESOLVER"),
+        ("--disable-artifacts", "PNPR_DISABLE_ARTIFACTS"),
+        ("--disable-pipeline", "PNPR_DISABLE_PIPELINE"),
+    ] {
+        env.set(variable, "true");
+        for args in [vec!["pnpr", flag, "false", "serve"], vec!["pnpr", "serve", flag, "false"]] {
+            let matches = cli_matches(args.into_iter().map(Into::into)).unwrap();
+            let mut parsed = <Args as clap::FromArgMatches>::from_arg_matches(&matches).unwrap();
+            let Some(pnpr::Command::Serve(serve)) = parsed.command.take() else {
+                panic!("expected serve")
+            };
+            let merged = parsed.server.merge(
+                without_env_values(serve, matches.subcommand_matches("serve")),
+                matches.subcommand_matches("serve").unwrap(),
+            );
+            let disabled = match flag {
+                "--disable-registry" => merged.features.disable_registry,
+                "--disable-resolver" => merged.features.disable_resolver,
+                "--disable-artifacts" => merged.features.disable_artifacts,
+                "--disable-pipeline" => merged.features.disable_pipeline,
+                _ => unreachable!(),
+            };
+            assert!(!disabled, "{flag}");
+        }
+        env.set(variable, "false");
+    }
 }
 
 #[test]
