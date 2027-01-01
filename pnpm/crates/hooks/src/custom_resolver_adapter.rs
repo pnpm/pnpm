@@ -30,20 +30,12 @@ use crate::CustomResolver;
 /// chain.
 pub struct CustomResolverAdapter {
     resolver: Arc<dyn CustomResolver>,
-    can_resolve_cache: Mutex<HashMap<String, bool>>,
+    can_resolve_cache: Mutex<HashMap<WantedDependency, bool>>,
 }
 
 impl CustomResolverAdapter {
     pub fn new(resolver: Arc<dyn CustomResolver>) -> Self {
         Self { resolver, can_resolve_cache: Mutex::new(HashMap::new()) }
-    }
-
-    fn cache_key(wanted: &WantedDependency) -> String {
-        format!(
-            "{}@{}",
-            wanted.alias.as_deref().unwrap_or(""),
-            wanted.bare_specifier.as_deref().unwrap_or(""),
-        )
     }
 
     /// The `wanted` argument a custom resolver's hooks receive.
@@ -123,11 +115,10 @@ impl Resolver for CustomResolverAdapter {
 
 impl CustomResolverAdapter {
     async fn can_resolve_cached(&self, wanted: &WantedDependency) -> Result<bool, ResolveError> {
-        let key = Self::cache_key(wanted);
         let cached = self.can_resolve_cache
             .lock()
             .unwrap()
-            .get(&key)
+            .get(wanted)
             .copied();
         if let Some(cached) = cached {
             return Ok(cached);
@@ -139,7 +130,7 @@ impl CustomResolverAdapter {
         self.can_resolve_cache
             .lock()
             .unwrap()
-            .insert(key, result);
+            .insert(wanted.clone(), result);
         Ok(result)
     }
 }

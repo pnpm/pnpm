@@ -113,7 +113,7 @@ impl From<PkgNameVer> for PkgResolutionId {
 /// [`WantedDependency`] with both halves empty should return
 /// `Ok(None)` so the chain falls through to the
 /// "spec not supported" terminal.
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, PartialEq, Eq, Hash)]
 pub struct WantedDependency {
     /// Local install name in `node_modules/`. For `foo@1.2.3` this is
     /// `Some("foo")`; for the npm-alias form `foo@npm:lodash@^4` it
