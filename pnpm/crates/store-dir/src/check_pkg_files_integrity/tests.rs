@@ -9,7 +9,6 @@ use super::{
 use crate::{
     CafsFileInfo,
     PackageFilesIndex,
-    SYMLINK_MODE,
     SideEffectsDiff,
     StoreDir,
 };
@@ -1013,6 +1012,7 @@ fn side_effects_diff_overlay_matches() {
 #[cfg(unix)]
 #[test]
 fn side_effects_symlink_is_matched_by_its_target() {
+    use crate::SYMLINK_MODE;
     use std::os::unix::fs::symlink;
 
     let dir = tempdir().unwrap();
