@@ -317,6 +317,51 @@ fn grouped_lockfile_placeholder_shadows_flat_setting_and_accepts_nested_edits() 
 }
 
 #[test]
+fn enabled_lockfile_scalar_expands_for_nested_edits() {
+    use crate::{
+        SettingInput,
+        update_nested_setting,
+    };
+    use pnpm_config::{
+        GLOBAL_CONFIG_YAML_FILENAME,
+        YamlConfigTarget,
+    };
+
+    let dir = TempDir::new().expect("temp dir");
+    let read = |path: &std::path::Path| -> serde_json::Value {
+        serde_saphyr::from_str(&fs::read_to_string(path).expect("read file")).unwrap()
+    };
+    let set_shared = |target, key, fields: &[&str]| {
+        update_nested_setting(
+            dir.path(),
+            target,
+            key,
+            fields,
+            SettingInput::Plain("false".to_string()),
+        )
+    };
+
+    let manifest = dir.path().join(WORKSPACE_MANIFEST_FILENAME);
+    fs::write(&manifest, "lockfile: true\n").expect("seed manifest");
+    set_shared(YamlConfigTarget::Project, "lockfile", &["shared"]).expect("set shared");
+    assert_eq!(read(&manifest), serde_json::json!({"lockfile": {"shared": false}}));
+
+    fs::write(&manifest, "lockfile: false\n").expect("seed manifest");
+    set_shared(YamlConfigTarget::Project, "lockfile", &["shared"])
+        .expect_err("a disabled lockfile stays disabled");
+    assert_eq!(read(&manifest), serde_json::json!({"lockfile": false}));
+
+    let global = dir.path().join(GLOBAL_CONFIG_YAML_FILENAME);
+    fs::write(&global, "globalPackagesConfig:\n  lockfile: true\n").expect("seed global config");
+    set_shared(YamlConfigTarget::Global, "globalPackagesConfig", &["lockfile", "shared"])
+        .expect("set shared");
+    assert_eq!(
+        read(&global),
+        serde_json::json!({"globalPackagesConfig": {"lockfile": {"shared": false}}}),
+    );
+}
+
+#[test]
 fn global_packages_grouped_lockfile_per_branch_scalar_expands_for_nested_edits() {
     use crate::{
         SettingInput,
