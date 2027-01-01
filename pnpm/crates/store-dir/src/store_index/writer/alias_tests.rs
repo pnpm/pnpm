@@ -90,7 +90,7 @@ fn only_row(index: &StoreIndex) -> PackageFilesIndex {
             .alias_target(ALIAS)
             .unwrap()
             .as_deref(),
-        Some(ROW_KEY)
+        Some(ROW_KEY),
     );
     index.get(ROW_KEY).unwrap().unwrap()
 }
