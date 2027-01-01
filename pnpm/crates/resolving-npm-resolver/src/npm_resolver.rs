@@ -36,10 +36,9 @@ pub(crate) use guarded_pick::{
     warn_once_on_trust_downgrade_fallback,
 };
 
-pub(crate) use workspace_pick::{
-    no_matching_version,
-    swallowed_as_no_latest,
-};
+pub(crate) use registry_picker::RegistryPicker;
+
+pub(crate) use workspace_pick::swallowed_as_no_latest;
 
 mod release_policy;
 mod resolution_result;
@@ -54,6 +53,8 @@ use workspace_pick::resolve_workspace_protocol;
 mod store_peek;
 
 mod registry_dependency;
+
+mod registry_picker;
 use crate::{
     OfflineStoreView,
     parse_bare_specifier::parse_jsr_specifier_to_registry_package_spec,
@@ -61,8 +62,6 @@ use crate::{
         PackageMetaCache,
         PickPackageContext,
     },
-    pick_package_from_meta::RegistryPackageSpec,
-    trust_checks::TrustCheckOptions,
     violation_codes::MINIMUM_RELEASE_AGE_VIOLATION_CODE,
 };
 use pnpm_lockfile::{
@@ -256,14 +255,8 @@ impl<Cache: PackageMetaCache + 'static> NpmResolver<Cache> {
 
         let registry = self.registries.get("@jsr").map_or(DEFAULT_JSR_REGISTRY, String::as_str);
 
-        let optional = wanted_dependency.optional.unwrap_or(false);
         let picked =
-            match self.pick_from_registry(registry, &jsr_spec.spec, opts, optional, None).await? {
-                RegistryPick::Picked(picked) => picked,
-                RegistryPick::NoMatchingVersion(meta) => {
-                    return Err(no_matching_version(wanted_dependency, registry, &meta));
-                }
-            };
+            self.picker().pick_matching(wanted_dependency, registry, &jsr_spec.spec, opts).await?;
 
         crate::npm_resolver::RegistryResolutionSource {
             resolved_via: JSR_REGISTRY_RESOLVED_VIA,
@@ -287,37 +280,13 @@ impl<Cache: PackageMetaCache + 'static> NpmResolver<Cache> {
         .map(Some)
     }
 
-    async fn pick_from_registry(
-        &self,
-        registry: &str,
-        spec: &RegistryPackageSpec,
-        opts: &ResolveOptions,
-        optional: bool,
-        trust_check: Option<TrustCheckOptions<'_>>,
-    ) -> Result<RegistryPick, ResolveError> {
-        let selectors = crate::preferred_overlay::preferred_selectors(opts, &spec.name);
-        let base_selectors = selectors.as_deref();
-        let ctx =
-            self.metadata.pick_context(&self.format, self.cache_policy, self.store_view.as_ref());
-        let pick_opts = PickFromRegistryOptions::new(
-            registry,
-            spec,
-            opts,
-            base_selectors,
-            optional,
-            trust_check,
-        );
-        let picked = pick_from_registry_with_guard(&ctx, pick_opts).await?;
-        if let RegistryPick::Picked(picked) = &picked {
-            crate::preferred_overlay::warn_once_on_held_back_update(
-                opts,
-                spec,
-                base_selectors,
-                &picked.meta,
-                &picked.version.version.to_string(),
-            );
+    fn picker(&self) -> RegistryPicker<'_, Cache> {
+        RegistryPicker {
+            metadata: &self.metadata,
+            format: &self.format,
+            cache_policy: self.cache_policy,
+            store_view: self.store_view.as_ref(),
         }
-        Ok(picked)
     }
 
     /// Latest-version companion: feed `wanted.bare_specifier` (or

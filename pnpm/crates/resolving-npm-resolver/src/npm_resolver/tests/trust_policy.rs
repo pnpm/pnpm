@@ -1,6 +1,7 @@
 use super::{
     TRUST_DOWNGRADE_PACKAGE_BODY,
     build_resolver,
+    build_resolver_with_registries,
     trust_downgrade_body_without_time,
 };
 use pnpm_lockfile::{
@@ -15,7 +16,10 @@ use pnpm_resolving_resolver_base::{
 };
 use pretty_assertions::assert_eq;
 use std::{
-    collections::BTreeMap,
+    collections::{
+        BTreeMap,
+        HashMap,
+    },
     sync::Arc,
 };
 
@@ -244,4 +248,44 @@ async fn trust_downgrade_ignored_when_trust_policy_off() {
             .to_string(),
         "1.1.0",
     );
+}
+
+#[tokio::test]
+async fn a_jsr_dependency_is_checked_for_trust_downgrades() {
+    let mut server = mockito::Server::new_async().await;
+    let _mock = server
+        .mock("GET", "/@jsr%2Ffoo__bar")
+        .with_status(200)
+        .with_body(TRUST_DOWNGRADE_PACKAGE_BODY.replace("acme", "@jsr/foo__bar"))
+        .create_async()
+        .await;
+    let (resolver, _tempdir) = build_resolver_with_registries(HashMap::from([
+        ("default".to_string(), "https://registry.npmjs.org/".to_string()),
+        ("@jsr".to_string(), format!("{}/", server.url())),
+    ]));
+    let opts = ResolveOptions {
+        policy: pnpm_resolving_resolver_base::ResolutionPolicyOptions {
+            trust_policy: Some(TrustPolicy::NoDowngrade),
+            ..Default::default()
+        },
+        ..ResolveOptions::default()
+    };
+    let wanted = |range: &str| WantedDependency {
+        alias: Some("@foo/bar".to_string()),
+        bare_specifier: Some(format!("jsr:@foo/bar@{range}")),
+        ..WantedDependency::default()
+    };
+
+    let result = resolver
+        .resolve(&wanted("^1.0.0"), &opts)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(resolved_version(&result), "1.0.0");
+
+    let err = resolver
+        .resolve(&wanted("1.1.0"), &opts)
+        .await
+        .expect_err("only the downgrade matches");
+    assert!(err.to_string().contains("trust downgrade"), "got {err}");
 }

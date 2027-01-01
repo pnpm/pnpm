@@ -370,7 +370,7 @@ pub(super) async fn explicit_registry_save_specifier(
 ) -> Result<SaveSpecifier, AddError> {
     Ok(
         match resolve_explicit_registry_spec(
-            RegistryRequest::checked(package_name, spec, inputs)?,
+            RegistryRequest { package_name, spec },
             previous,
             manifest,
             inputs,

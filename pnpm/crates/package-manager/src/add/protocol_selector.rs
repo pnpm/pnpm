@@ -107,7 +107,7 @@ pub(super) async fn resolve_jsr_save_specifier(
     let version_selector =
         spec.version_selector.as_deref().unwrap_or_else(|| inputs.add.config.default_tag());
     let range = resolve_explicit_registry_spec(
-        RegistryRequest::jsr(&spec.npm_pkg_name, version_selector),
+        RegistryRequest { package_name: &spec.npm_pkg_name, spec: version_selector },
         // The range operator is read off the selector the user typed, the
         // way pnpm reads it for an alias-less request: there is no alias to
         // find a manifest entry by.

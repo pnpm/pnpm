@@ -9,15 +9,22 @@ use std::{
     },
 };
 
-use pnpm_lockfile::LockfileResolution;
+use pnpm_lockfile::{
+    LockfileResolution,
+    RegistryOptions,
+    RegistryServerType,
+};
 use pnpm_network::{
     AuthHeaders,
     RetryOpts,
     ThrottledClient,
 };
 use pnpm_resolving_resolver_base::{
+    ResolutionPolicyOptions,
     ResolveOptions,
     Resolver,
+    TrustIgnoreAfter,
+    TrustPolicy,
     WantedDependency,
 };
 use pnpm_store_dir::{
@@ -32,6 +39,7 @@ use crate::{
     ABBREVIATED_META_DIR,
     NamedRegistryResolver,
     OfflineStoreView,
+    PickPackageError,
     merge_named_registries,
     persist_meta_to_mirror,
     pick_package::{
@@ -777,4 +785,90 @@ async fn offline_named_registry_range_pick_narrows_to_store_held_version() {
             .as_deref(),
         Some("@acme/private@2.0.0"),
     );
+}
+
+fn work_dependency(range: &str) -> WantedDependency {
+    WantedDependency {
+        alias: Some("@acme/private".to_string()),
+        bare_specifier: Some(format!("work:{range}")),
+        ..WantedDependency::default()
+    }
+}
+
+#[tokio::test]
+async fn a_named_registry_dependency_is_checked_for_trust_downgrades() {
+    let mut body: serde_json::Value = serde_json::from_str(ACME_PRIVATE_BODY).unwrap();
+    body["versions"]["2.0.0"]["dist"]["attestations"] =
+        serde_json::json!({ "provenance": { "predicateType": "https://slsa.dev/provenance/v1" } });
+    let mut server = mockito::Server::new_async().await;
+    let _mock = server
+        .mock("GET", "/@acme%2Fprivate")
+        .with_status(200)
+        .with_body(body.to_string())
+        .create_async()
+        .await;
+    let (resolver, _tempdir) =
+        build_resolver(HashMap::from([("work".to_string(), format!("{}/", server.url()))]));
+    let opts = ResolveOptions {
+        policy: ResolutionPolicyOptions {
+            trust_policy: Some(TrustPolicy::NoDowngrade),
+            ..Default::default()
+        },
+        ..ResolveOptions::default()
+    };
+
+    let result = resolver
+        .resolve(&work_dependency("^2.0.0"), &opts)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(result.id.as_str(), "@acme/private@work:2.0.0");
+
+    let err = resolver
+        .resolve(&work_dependency("2.1.0"), &opts)
+        .await
+        .expect_err("only the downgrade matches");
+    assert!(err.to_string().contains("trust downgrade"), "got {err}");
+}
+
+#[tokio::test]
+async fn a_trust_window_a_named_pnpr_registry_cannot_date_is_refused_before_a_read() {
+    let mut server = mockito::Server::new_async().await;
+    let unread = server
+        .mock("GET", "/@acme%2Fprivate")
+        .expect(0)
+        .create_async()
+        .await;
+    let registry = format!("{}/", server.url());
+    let (mut resolver, _tempdir) =
+        build_resolver(HashMap::from([("work".to_string(), registry.clone())]));
+    resolver.format.registry_options_by_url = Arc::new(std::collections::BTreeMap::from([(
+        registry,
+        RegistryOptions {
+            server_type: Some(RegistryServerType::Pnpr),
+            ..RegistryOptions::default()
+        },
+    )]));
+    let opts = ResolveOptions {
+        policy: ResolutionPolicyOptions {
+            trust_policy: Some(TrustPolicy::NoDowngrade),
+            trust_policy_ignore_after: Some(TrustIgnoreAfter {
+                minutes: 24 * 60,
+                now: Some(jiff::Timestamp::now() - jiff::SignedDuration::from_hours(720)),
+            }),
+            ..Default::default()
+        },
+        ..ResolveOptions::default()
+    };
+
+    let err = resolver
+        .resolve(&work_dependency("^2.0.0"), &opts)
+        .await
+        .expect_err("the window does not fit");
+    eprintln!("resolve error: {err}");
+    assert!(matches!(
+        err.downcast_ref(),
+        Some(PickPackageError::UnsupportedTrustPolicyIgnoreAfter { .. }),
+    ));
+    unread.assert_async().await;
 }
