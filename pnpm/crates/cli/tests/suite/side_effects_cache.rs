@@ -185,6 +185,7 @@ fn assert_symlinks_restored(hoisted: bool) {
     if !hoisted {
         let output = Command::cargo_bin("pnpm")
             .expect("find the pnpm binary")
+            .without_ambient_pnpm_config()
             .with_current_dir(&workspace)
             .with_args(["store", "status"])
             .output()
