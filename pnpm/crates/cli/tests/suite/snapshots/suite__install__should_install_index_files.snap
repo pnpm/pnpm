@@ -2,9 +2,9 @@
 source: pnpm/crates/cli/tests/install.rs
 expression: index_file_contents
 ---
-"sha512-CapZoP8cyT6kYKGzA1VQH0+l+MHUzfZzPpsgmQxkCkRLAyPmLdkFi5J/qazltGsUY1f3HlgrI0fJckcZQi8Idg==\t@pnpm.e2e/hello-world-js-bin@1.0.0":
+"sha512-J4VC903jF3VuqFEOOCebTtixybGXAdVnOUuNfSDPUYFOklelzwBAZ2Ao5NTIIdy3/K1beJLb2rV3vn5AKy5HKg==\t@pnpm.e2e/hello-world-js-bin@1.0.0":
   LICENSE:
-    digest: 767494fa050e61986b11b9d8af9a97faec0065fb71983265000e596f1b9cd8c35bda0ba18b643064ffc3e08da7da1afc42f6548f7939a91526f5780abbe1af10
+    digest: fff335f13570dcd63712855ff4f74989d43671780b5ddf41078fafa818af92d86cd97426937acfec0c5fb905c8835e213a475e7670e166332576e09d1ca9fb99
     mode: 420
     size: 1170
   index.js:
@@ -15,9 +15,9 @@ expression: index_file_contents
     digest: 68b837b4fd7982b081521e51b14a167ccdb272b3c499202449d07d48d78a2fa7bb8652d3a894bb06ac6e3995e5126ee3470f73b5775584940751fce8be468405
     mode: 420
     size: 379
-"sha512-P9VEb+AGUvzD40fpbbaO+ycsz+HMFTHfb/M4nZNChq77Q/umVX2brpidjLd00s0GpXm/quE1mr0h8Aiacz85xw==\t@pnpm.e2e/hello-world-js-bin-parent@1.0.0":
+"sha512-T02gagjR4hWb7qYrnY6FT84BLj2HPULlVAdMnPUSxGKI7uTi5rDLNl1wf9HUX/Ul+0RHLUI11T8byA68DvMeFw==\t@pnpm.e2e/hello-world-js-bin-parent@1.0.0":
   LICENSE:
-    digest: 767494fa050e61986b11b9d8af9a97faec0065fb71983265000e596f1b9cd8c35bda0ba18b643064ffc3e08da7da1afc42f6548f7939a91526f5780abbe1af10
+    digest: fff335f13570dcd63712855ff4f74989d43671780b5ddf41078fafa818af92d86cd97426937acfec0c5fb905c8835e213a475e7670e166332576e09d1ca9fb99
     mode: 420
     size: 1170
   index.js:
