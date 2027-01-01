@@ -388,7 +388,7 @@ fn crate_archive_manifest_must_match_publish_metadata() {
 fn crate_manifest_limit_allows_equality_and_rejects_overflow() {
     let manifest = "[package]\nname = 'demo'\nversion = '0.1.0'\n#";
     let limit = usize::try_from(MAX_CRATE_MANIFEST_BYTES).unwrap();
-    let at_limit = format!("{manifest:x<limit$}");
+    let at_limit = format!("{manifest}{}", "x".repeat(limit - manifest.len()));
     validate_crate_archive(
         &crate_archive("demo-0.1.0", &[("Cargo.toml", &at_limit)]),
         "demo",
