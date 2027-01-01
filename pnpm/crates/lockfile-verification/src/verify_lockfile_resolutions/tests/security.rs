@@ -164,13 +164,6 @@ snapshots:
             "dependencyAliasCheck": true,
             "variationResolutionCheck": true,
         }),
-        serde_json::json!({
-            "mra": 60,
-            "resolutionShapeCheck": crate::RESOLUTION_SHAPE_CACHE_VERSION - 1,
-            "dependencyAliasCheck": true,
-            "variationResolutionCheck": true,
-            "localSubdepCheck": true,
-        }),
     ];
 
     for seeded_policy in seeded_policies {
@@ -497,6 +490,55 @@ snapshots:
 }
 
 const REMOTE_BINARY: &str = "{type: binary, url: 'https://example.invalid/archive.tar.gz', integrity: sha512-deadbeef, bin: cli.js, archive: tarball}";
+
+#[test]
+fn a_record_from_the_shape_check_that_accepted_remote_file_keys_is_not_trusted() {
+    let yaml = "lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      safe-pkg:
+        specifier: 1.0.0
+        version: 1.0.0
+packages:
+  safe-pkg@1.0.0:
+    resolution: {integrity: sha512-deadbeef}
+snapshots:
+  safe-pkg@1.0.0: {}
+";
+    let lockfile = parse(yaml);
+    let dir = TempDir::new().expect("tempdir");
+    let lockfile_path = dir.path().join("pnpm-lock.yaml");
+    std::fs::write(&lockfile_path, yaml).expect("write lockfile");
+
+    let current = crate::with_offline_check_cache_identities(&[]);
+    let mut stale_policy =
+        crate::snapshot_verification_policy(&[], &crate::ExoticSubdepsPolicy::Allow);
+    stale_policy.insert("resolutionShapeCheck".to_string(), serde_json::json!(2));
+    let stale = [make_policy_verifier(serde_json::Value::Object(stale_policy))];
+
+    for (label, recorded, trusted) in [("stale", &stale[..], false), ("current", &current, true)] {
+        let cache_dir = dir.path().join(label);
+        crate::record_verification(
+            &cache_dir,
+            &lockfile_path,
+            recorded,
+            || crate::hash_lockfile(&lockfile),
+            crate::CachePrecomputed::default(),
+        );
+        let allow = crate::ExoticSubdepsPolicy::Allow;
+        assert_eq!(
+            lockfile_verification_is_cached(&cache_dir, &lockfile_path, &lockfile, &[], &allow),
+            trusted,
+            "{label} by path",
+        );
+        assert_eq!(
+            lockfile_verification_is_cached_by_content(&cache_dir, &lockfile, &[], &allow),
+            trusted,
+            "{label} by content",
+        );
+    }
+}
 
 #[test]
 fn rejects_a_non_local_resolution_behind_a_file_key() {
