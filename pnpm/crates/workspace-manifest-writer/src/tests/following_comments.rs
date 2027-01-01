@@ -10,8 +10,6 @@ use std::{
 };
 use tempfile::TempDir;
 
-/// Seed a manifest with `original`, run `edit` on its directory and path, and
-/// return what the file holds afterward.
 fn run_edit(original: &str, edit: impl FnOnce(&Path, &Path)) -> String {
     let dir = TempDir::new().expect("temp dir");
     let path = dir.path().join(crate::WORKSPACE_MANIFEST_FILENAME);
