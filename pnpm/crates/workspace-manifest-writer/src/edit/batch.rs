@@ -20,6 +20,7 @@ use super::{
     inline_value::inline_value_at,
     insert_top_level_block,
     mapping::replace_values_batch,
+    remove_mapping_entries,
     scanning::{
         Line,
         TopLevelSpan,
@@ -37,7 +38,10 @@ use crate::{
     render,
 };
 use std::{
-    collections::HashMap,
+    collections::{
+        BTreeMap,
+        HashMap,
+    },
     ops::Range,
 };
 
@@ -83,13 +87,14 @@ enum NestedDocCache {
 }
 
 /// Batched single-scan manifest editor that accumulates mapping insertions,
-/// replacements, and removals in memory and applies them in one pass.
+/// replacements, and removals in memory and applies them in [`Self::finish`].
 pub(crate) struct ManifestBatch {
     original: String,
     all: Vec<Line>,
     top_keys: HashMap<String, usize>,
     touched_top: HashMap<String, TopBlockAction>,
     created_top: CreatedBlocks,
+    removed_entries: BTreeMap<String, Vec<String>>,
     nested_doc: NestedDocCache,
     allow_builds_emptied: bool,
     trailing_before_empty: bool,
@@ -106,6 +111,7 @@ impl ManifestBatch {
             top_keys,
             touched_top: HashMap::new(),
             created_top: CreatedBlocks::default(),
+            removed_entries: BTreeMap::new(),
             nested_doc: NestedDocCache::Unloaded,
             allow_builds_emptied: false,
             trailing_before_empty: false,
@@ -174,18 +180,31 @@ impl ManifestBatch {
         changed
     }
 
+    /// Remove `key` from the top-level mapping `block`. Entries of a block-style
+    /// mapping are removed after every upsert, so a batch must not upsert a key
+    /// it removes.
     pub(crate) fn remove_from_top_block(&mut self, block: &str, key: &str) -> bool {
         match self.open_top(block) {
-            Some(TopTarget::Block(block_map)) => block_map.remove_existing(key),
-            Some(TopTarget::Flow(flow_map)) => flow_map.remove(key),
-            None => false,
+            Some(TopTarget::Block(block_map)) => {
+                if !block_map.contains_key(key) {
+                    return false;
+                }
+            }
+            Some(TopTarget::Flow(flow_map)) => return flow_map.remove(key),
+            None => return false,
         }
+        self.removed_entries
+            .entry(block.to_string())
+            .or_default()
+            .push(key.to_string());
+        true
     }
 
     pub(crate) fn remove_whole_top_block(&mut self, block: &str) {
         if block == "allowBuilds" {
             self.allow_builds_emptied = true;
         }
+        self.removed_entries.remove(block);
         if let Some(&key_idx) = self.top_keys.get(block) {
             let span = top_level_span_at(&self.original, &self.all, key_idx);
             self.touched_top.insert(block.to_string(), TopBlockAction::Removed(span));
@@ -197,7 +216,10 @@ impl ManifestBatch {
         manifest: &mut Manifest,
         fallbacks: &[(Vec<String>, String, String)],
     ) -> Result<(), Box<yamlpatch::Error>> {
-        let text = self.build_spliced_text();
+        let mut text = self.build_spliced_text();
+        for (block, keys) in &self.removed_entries {
+            text = remove_mapping_entries(&text, &[block], keys);
+        }
         manifest.document.set_text(text);
         for (key, new_block) in self.created_top.blocks {
             let mut block_text = format!("{key}:\n");

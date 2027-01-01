@@ -1322,6 +1322,8 @@ mod scalar_aliases;
 
 mod permissions;
 
+mod following_comments;
+
 mod global_packages;
 
 mod includes;

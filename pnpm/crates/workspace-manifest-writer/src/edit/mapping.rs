@@ -390,15 +390,11 @@ pub(super) fn replace_value_text_at(
     let colon = indent_len
         + structural_colon_index(&content[indent_len..]).expect("entry line has a delimiter");
     let new_line = format_replaced_line(content, colon, value_text);
-    // A block-valued entry's sub-block ends past its own line; ending the
-    // span at `line_end` would leave the nested lines behind.
-    let value_span_end =
-        if entry.block_end > entry.line_end { entry.block_end } else { entry.line_end };
 
     let mut out = String::with_capacity(text.len());
     out.push_str(&text[..entry.line_start]);
     out.push_str(&new_line);
-    out.push_str(&text[value_span_end..]);
+    out.push_str(&text[entry.removal.end..]);
     out
 }
 

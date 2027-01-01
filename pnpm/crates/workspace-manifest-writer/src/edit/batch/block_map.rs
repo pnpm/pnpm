@@ -44,7 +44,6 @@ enum EntryTarget {
 pub(super) enum ExistingEdit {
     Unchanged,
     Replaced { range: Range<usize>, text: String },
-    Removed,
     SubBlock(Box<BlockMapState>),
     SubFlow(Box<FlowMap>),
 }
@@ -111,14 +110,6 @@ impl BlockMapState {
             .is_some_and(|slot| !slot.is_empty())
     }
 
-    pub(super) fn remove_existing(&mut self, key: &str) -> bool {
-        let Some(EntryTarget::Existing(idx)) = self.key_index.remove(key) else {
-            return false;
-        };
-        self.existing[idx].edit = ExistingEdit::Removed;
-        true
-    }
-
     /// Upsert a scalar entry. Returns `Some(true)` if modified, `Some(false)`
     /// if skipped, or `None` if an existing scalar needs a `yamlpatch` fallback.
     pub(super) fn upsert_leaf(
@@ -142,14 +133,7 @@ impl BlockMapState {
                 Some(true)
             }
             EntryTarget::Existing(idx) => {
-                let next_slot_empty = self.slots[idx + 1].is_empty();
-                replace_existing_entry(
-                    text,
-                    &mut self.existing[idx],
-                    value_text,
-                    mode,
-                    next_slot_empty,
-                )
+                replace_existing_entry(text, &mut self.existing[idx], value_text, mode)
             }
         }
     }
@@ -295,7 +279,6 @@ fn replace_existing_entry(
     entry: &mut ExistingEntry,
     value_text: &str,
     mode: ReplaceMode,
-    next_slot_empty: bool,
 ) -> Option<bool> {
     match mode {
         ReplaceMode::SkipIfPresent => Some(false),
@@ -307,13 +290,10 @@ fn replace_existing_entry(
                 + structural_colon_index(&content[indent_len..])
                     .expect("entry line has a delimiter");
             let new_line = format_replaced_line(content, colon, value_text);
-            let span_end = if next_slot_empty {
-                entry.block_end.max(entry.line_end)
-            } else {
-                entry.removal_end.max(entry.line_end)
+            entry.edit = ExistingEdit::Replaced {
+                range: entry.line_start..entry.removal_end,
+                text: new_line,
             };
-            entry.edit =
-                ExistingEdit::Replaced { range: entry.line_start..span_end, text: new_line };
             Some(true)
         }
         ReplaceMode::ReplaceScalar => {
@@ -414,11 +394,6 @@ fn push_entry_splices(
         ExistingEdit::Replaced { range, text: replacement } => {
             let end = clamp_offset(range.end, clamp_end);
             splices.push((range.start..end, replacement.clone()));
-            end
-        }
-        ExistingEdit::Removed => {
-            let end = clamp_offset(entry.block_end, clamp_end);
-            splices.push((entry.line_start..end, String::new()));
             end
         }
         ExistingEdit::SubBlock(child) => child.push_splices(text, splices, None, clamp_end),
