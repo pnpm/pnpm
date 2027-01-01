@@ -28,8 +28,8 @@ use std::{
 #[derive(Default, Clone, Copy)]
 pub(super) struct TriedOnce {
     /// The link's parent directory was created and the create reissued. A path
-    /// can stay missing under an existing parent, for example one that is too
-    /// long for Windows.
+    /// can stay missing under an existing parent, for example one that ends
+    /// with a separator.
     pub(super) created_parent: bool,
     pub(super) occupant: OccupantRecovery,
     pub(super) vanished: bool,

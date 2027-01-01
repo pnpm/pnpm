@@ -816,8 +816,14 @@ fn force_symlink_inner_surfaces_a_conflict_that_never_materializes() {
 
 #[test]
 fn force_symlink_inner_surfaces_a_path_that_stays_missing_under_an_existing_parent() {
-    fn never_found(_: &std::path::Path, _: &std::path::Path) -> std::io::Result<()> {
-        Err(std::io::Error::from(std::io::ErrorKind::NotFound))
+    const NOT_FOUND: i32 = 2;
+    thread_local! {
+        static PARENT_EXISTED: std::cell::RefCell<Vec<bool>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+    fn never_found(_: &std::path::Path, link: &std::path::Path) -> std::io::Result<()> {
+        let parent_exists = link.parent().unwrap().is_dir();
+        PARENT_EXISTED.with_borrow_mut(|attempts| attempts.push(parent_exists));
+        Err(std::io::Error::from_raw_os_error(NOT_FOUND))
     }
 
     let root = tempdir().expect("create temp dir");
@@ -835,11 +841,19 @@ fn force_symlink_inner_surfaces_a_path_that_stays_missing_under_an_existing_pare
             .contains(&format!("{link:?}")),
         "the error names the link that could not be created: {error}",
     );
-    assert!(link.parent().unwrap().is_dir(), "the parent directory was created");
+    let os_error = std::error::Error::source(error.get_ref().expect("wrapped error"))
+        .and_then(|source| source.downcast_ref::<std::io::Error>())
+        .and_then(std::io::Error::raw_os_error);
+    assert_eq!(os_error, Some(NOT_FOUND), "the create's own error must stay the source");
+    assert_eq!(
+        PARENT_EXISTED.take(),
+        [false, true],
+        "the create is reissued once, after the parent directory was created",
+    );
 }
 
 /// An empty link path has no parent to create, and POSIX reports it missing.
-#[cfg(unix)]
+#[cfg_attr(not(unix), ignore = "only POSIX specifies the error for an empty path")]
 #[test]
 fn force_symlink_dir_fails_for_an_empty_link_path() {
     let root = tempdir().expect("create temp dir");
@@ -852,8 +866,15 @@ fn force_symlink_dir_fails_for_an_empty_link_path() {
 
 #[test]
 fn force_symlink_inner_gives_up_on_an_occupant_that_survives_removal() {
+    thread_local! {
+        static ATTEMPTS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    }
     fn occupant_survives(_: &std::path::Path, link: &std::path::Path) -> std::io::Result<()> {
-        fs::create_dir_all(link)?;
+        let attempt = ATTEMPTS.get() + 1;
+        ATTEMPTS.set(attempt);
+        // `create_dir` fails if the previous occupant was not cleared.
+        fs::create_dir(link)?;
+        fs::write(link.join("attempt"), attempt.to_string())?;
         Err(std::io::Error::from(std::io::ErrorKind::AlreadyExists))
     }
 
@@ -866,6 +887,13 @@ fn force_symlink_inner_gives_up_on_an_occupant_that_survives_removal() {
         .expect_err("an occupant that survives its removal must surface the conflict");
 
     assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
+    assert_eq!(ATTEMPTS.get(), 3, "one create, one after the move, one after the removal");
+    assert_eq!(
+        fs::read_to_string(root.path().join(".ignored_link/attempt")).expect("read moved occupant"),
+        "1",
+        "the first occupant was moved aside and the second was removed",
+    );
+    assert_eq!(fs::read_to_string(link.join("attempt")).expect("read last occupant"), "3");
 }
 
 /// The unlink-and-recreate of a stale link is spent once. A filesystem that
