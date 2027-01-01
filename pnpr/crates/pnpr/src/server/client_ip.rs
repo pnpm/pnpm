@@ -119,9 +119,15 @@ fn x_forwarded_for_client_ip(headers: &HeaderMap, trusted_proxies: &[IpNetwork])
     right_to_left_walk(&hops, trusted_proxies)
 }
 
+/// The header carries no hop order, so with repeated values nothing tells the
+/// proxy's value from one the client sent.
 fn x_real_ip(headers: &HeaderMap) -> Option<IpAddr> {
-    let raw = headers.get("x-real-ip")?.to_str().ok()?;
-    parse_hop_ip(raw.trim())
+    let mut values = headers.get_all("x-real-ip").iter();
+    let value = values.next()?;
+    if values.next().is_some() {
+        return None;
+    }
+    parse_hop_ip(value.to_str().ok()?)
 }
 
 /// Traverse proxy hops from right to left (closest proxy to origin).
