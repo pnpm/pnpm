@@ -961,7 +961,7 @@ fn lockfile_hook_delta_expands_new_fields_before_command_line_filtering() {
         "lockfile": {
             "dir": "config/lock",
             "includeResolutionSettings": true,
-            "branched": {"merge": true}
+            "perBranch": {"merge": true}
         },
         "lockfileDir": "other"
     });

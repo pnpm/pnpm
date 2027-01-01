@@ -1,7 +1,7 @@
 use super::{
     field_updates::{
         WritePrivacy,
-        is_scalar_branched,
+        is_scalar_per_branch,
         write_target_text,
     },
     manifest_lock::lock_workspace_manifest,
@@ -221,14 +221,14 @@ fn normalize_scalar_section(document: &mut Value, key: &str, fields: &[&str], va
         return;
     }
     match (key, fields) {
-        ("lockfile", ["branched", branch_field]) => normalize_scalar_branched(
-            document.pointer_mut("/lockfile/branched"),
+        ("lockfile", ["perBranch", branch_field]) => normalize_scalar_per_branch(
+            document.pointer_mut("/lockfile/perBranch"),
             value,
             branch_field,
         ),
-        ("globalPackagesConfig", ["lockfile", "branched", branch_field]) => {
-            normalize_scalar_branched(
-                document.pointer_mut("/globalPackagesConfig/lockfile/branched"),
+        ("globalPackagesConfig", ["lockfile", "perBranch", branch_field]) => {
+            normalize_scalar_per_branch(
+                document.pointer_mut("/globalPackagesConfig/lockfile/perBranch"),
                 value,
                 branch_field,
             );
@@ -237,9 +237,9 @@ fn normalize_scalar_section(document: &mut Value, key: &str, fields: &[&str], va
     }
 }
 
-fn normalize_scalar_branched(enabled: Option<&mut Value>, value: &Value, branch_field: &str) {
+fn normalize_scalar_per_branch(enabled: Option<&mut Value>, value: &Value, branch_field: &str) {
     let Some(enabled) = enabled else { return };
-    if (value.is_null() && branch_field != "enabled") || !is_scalar_branched(enabled) {
+    if (value.is_null() && branch_field != "enabled") || !is_scalar_per_branch(enabled) {
         return;
     }
     let shorthand = enabled.take();

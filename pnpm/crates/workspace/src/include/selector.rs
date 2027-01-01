@@ -220,15 +220,15 @@ fn add_fetch_slots(slots: &mut Vec<SettingSlot>, value: &Value) {
 }
 
 /// The path of each field in the `lockfile` section, with the flat setting it
-/// groups. A scalar `branched` stands for `branched.enabled`.
+/// groups. A scalar `perBranch` stands for `perBranch.enabled`.
 pub const LOCKFILE_FIELD_ALIASES: [(&[&str], &str); 7] = [
     (&["dir"], "lockfileDir"),
     (&["includeTarballUrl"], "lockfileIncludeTarballUrl"),
     (&["excludeLinks"], "excludeLinksFromLockfile"),
     (&["shared"], "sharedWorkspaceLockfile"),
-    (&["branched", "enabled"], "gitBranchLockfile"),
-    (&["branched", "merge"], "mergeGitBranchLockfiles"),
-    (&["branched", "mergeBranchPattern"], "mergeGitBranchLockfilesBranchPattern"),
+    (&["perBranch", "enabled"], "gitBranchLockfile"),
+    (&["perBranch", "merge"], "mergeGitBranchLockfiles"),
+    (&["perBranch", "mergeOn"], "mergeGitBranchLockfilesBranchPattern"),
 ];
 
 fn add_lockfile_slots(slots: &mut Vec<SettingSlot>, value: &Value) {

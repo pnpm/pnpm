@@ -104,10 +104,10 @@ lockfile:
   excludeLinks: true
   shared: false
   format: v13
-  branched:
+  perBranch:
     enabled: true
     merge: true
-    mergeBranchPattern:
+    mergeOn:
       - main
       - release/*
 ";
@@ -135,7 +135,7 @@ lockfile:
   includeTarballUrl: true
   excludeLinks: true
   shared: false
-  branched:
+  perBranch:
     enabled: true
     merge: true
 lockfileIncludeTarballUrl: false
@@ -155,9 +155,9 @@ mergeGitBranchLockfiles: false
 }
 
 #[test]
-fn scalar_branched_sets_only_the_branch_lockfile() {
+fn scalar_per_branch_sets_only_the_branch_lockfile() {
     let settings: WorkspaceSettings =
-        serde_saphyr::from_str("lockfile:\n  branched: true\nmergeGitBranchLockfiles: true\n")
+        serde_saphyr::from_str("lockfile:\n  perBranch: true\nmergeGitBranchLockfiles: true\n")
             .unwrap();
     let mut config = Config::new();
     settings.apply_to(&mut config, Path::new("/workspace"));
@@ -169,10 +169,10 @@ fn scalar_branched_sets_only_the_branch_lockfile() {
 fn lockfile_section_rejects_unknown_fields() {
     for yaml in [
         "lockfile: {unknown: true}",
-        "lockfile: {branched: {when: main}}",
+        "lockfile: {perBranch: {when: main}}",
         "lockfile: {dir: 1}",
         "lockfile: {includeTarballUrl: 1}",
-        "lockfile: {branched: {mergeBranchPattern: main}}",
+        "lockfile: {perBranch: {mergeOn: main}}",
     ] {
         assert!(serde_saphyr::from_str::<WorkspaceSettings>(yaml).is_err(), "{yaml}");
     }

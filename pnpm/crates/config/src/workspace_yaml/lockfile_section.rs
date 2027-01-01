@@ -2,8 +2,8 @@ use super::{
     LockfileSetting,
     overlay_some,
     sections::{
-        BranchedSettings,
         LockfileSettings,
+        PerBranchSettings,
     },
     settings::WorkspaceSettings,
 };
@@ -58,19 +58,16 @@ impl WorkspaceSettings {
 
     pub(crate) fn flatten_lockfile(&mut self) {
         let Some(LockfileSetting::Settings(section)) = self.lockfile.as_mut() else { return };
-        let branched = section.branched
+        let per_branch = section.per_branch
             .take()
-            .map(BranchedSettings::from)
+            .map(PerBranchSettings::from)
             .unwrap_or_default();
         overlay_some(&mut self.lockfile_dir, section.dir.take());
         overlay_some(&mut self.lockfile_include_tarball_url, section.include_tarball_url.take());
         overlay_some(&mut self.exclude_links_from_lockfile, section.exclude_links.take());
         overlay_some(&mut self.shared_workspace_lockfile, section.shared.take());
-        overlay_some(&mut self.git_branch_lockfile, branched.enabled);
-        overlay_some(&mut self.merge_git_branch_lockfiles, branched.merge);
-        overlay_some(
-            &mut self.merge_git_branch_lockfiles_branch_pattern,
-            branched.merge_branch_pattern,
-        );
+        overlay_some(&mut self.git_branch_lockfile, per_branch.enabled);
+        overlay_some(&mut self.merge_git_branch_lockfiles, per_branch.merge);
+        overlay_some(&mut self.merge_git_branch_lockfiles_branch_pattern, per_branch.merge_on);
     }
 }

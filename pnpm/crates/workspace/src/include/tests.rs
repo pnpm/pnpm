@@ -1457,13 +1457,13 @@ fn grouped_lockfile_settings_cannot_override_another_owner() {
         ),
         ("excludeLinksFromLockfile", "excludeLinksFromLockfile: true", "{excludeLinks: true}"),
         ("sharedWorkspaceLockfile", "sharedWorkspaceLockfile: false", "{shared: false}"),
-        ("gitBranchLockfile", "gitBranchLockfile: true", "{branched: true}"),
-        ("gitBranchLockfile", "gitBranchLockfile: true", "{branched: {enabled: true}}"),
-        ("mergeGitBranchLockfiles", "mergeGitBranchLockfiles: true", "{branched: {merge: true}}"),
+        ("gitBranchLockfile", "gitBranchLockfile: true", "{perBranch: true}"),
+        ("gitBranchLockfile", "gitBranchLockfile: true", "{perBranch: {enabled: true}}"),
+        ("mergeGitBranchLockfiles", "mergeGitBranchLockfiles: true", "{perBranch: {merge: true}}"),
         (
             "mergeGitBranchLockfilesBranchPattern",
             "mergeGitBranchLockfilesBranchPattern: [main]",
-            "{branched: {mergeBranchPattern: [main]}}",
+            "{perBranch: {mergeOn: [main]}}",
         ),
     ] {
         let dir = workspace(&[
@@ -1479,8 +1479,8 @@ fn grouped_lockfile_settings_cannot_override_another_owner() {
 fn unset_lockfile_fields_leave_flat_settings_to_their_owner() {
     for value in [
         "null",
-        "{dir: null, includeTarballUrl: null, excludeLinks: null, shared: null, branched: null}",
-        "{branched: {enabled: null, merge: null, mergeBranchPattern: null}}",
+        "{dir: null, includeTarballUrl: null, excludeLinks: null, shared: null, perBranch: null}",
+        "{perBranch: {enabled: null, merge: null, mergeOn: null}}",
     ] {
         let dir = workspace(&[
             (

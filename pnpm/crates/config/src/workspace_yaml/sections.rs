@@ -273,31 +273,33 @@ pub struct LockfileSettings {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shared: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub branched: Option<BranchedSetting>,
+    pub per_branch: Option<PerBranchSetting>,
 }
 
-/// `lockfile.branched` as written: either a boolean that enables branch
+/// `lockfile.perBranch` as written: either a boolean that enables branch
 /// lockfiles, or the section carrying all its parts.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, Deserialize)]
 #[serde(untagged)]
-pub enum BranchedSetting {
+pub enum PerBranchSetting {
     Enabled(bool),
-    Section(BranchedSettings),
+    Section(PerBranchSettings),
 }
 
 #[derive(Debug, Default, Clone, PartialEq, serde::Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
-pub struct BranchedSettings {
+pub struct PerBranchSettings {
     pub enabled: Option<bool>,
     pub merge: Option<bool>,
-    pub merge_branch_pattern: Option<Vec<String>>,
+    pub merge_on: Option<Vec<String>>,
 }
 
-impl From<BranchedSetting> for BranchedSettings {
-    fn from(setting: BranchedSetting) -> Self {
+impl From<PerBranchSetting> for PerBranchSettings {
+    fn from(setting: PerBranchSetting) -> Self {
         match setting {
-            BranchedSetting::Enabled(enabled) => Self { enabled: Some(enabled), ..Self::default() },
-            BranchedSetting::Section(section) => section,
+            PerBranchSetting::Enabled(enabled) => {
+                Self { enabled: Some(enabled), ..Self::default() }
+            }
+            PerBranchSetting::Section(section) => section,
         }
     }
 }

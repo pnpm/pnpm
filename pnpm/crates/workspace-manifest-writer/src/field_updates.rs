@@ -150,9 +150,9 @@ fn reject_shadowed_setting(
     })
 }
 
-/// A scalar `branched` is the `enabled` shorthand when it is a boolean or
+/// A scalar `perBranch` is the `enabled` shorthand when it is a boolean or
 /// an environment placeholder that can expand to one.
-pub(super) fn is_scalar_branched(value: &serde_json::Value) -> bool {
+pub(super) fn is_scalar_per_branch(value: &serde_json::Value) -> bool {
     value.is_boolean()
         || value
             .as_str()
@@ -168,10 +168,10 @@ fn shadowed_nested_setting(
     let mut value = document.get(section)?;
     let mut nested = section.to_owned();
     for field in path_in_section {
-        // A scalar `fetch.retries` holds `max`, and a scalar `lockfile.branched`
+        // A scalar `fetch.retries` holds `max`, and a scalar `lockfile.perBranch`
         // holds `enabled`.
         if (*field == "max" && value.is_number())
-            || (*field == "enabled" && is_scalar_branched(value))
+            || (*field == "enabled" && is_scalar_per_branch(value))
         {
             break;
         }
