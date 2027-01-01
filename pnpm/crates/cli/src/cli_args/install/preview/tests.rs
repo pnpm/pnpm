@@ -65,6 +65,10 @@ fn redacts_http_specifiers_without_authority_slashes() {
 fn http_in_a_local_path_is_not_a_url() {
     for path in [
         "file:./http:fixture",
+        "link:vendor(peer@http:fixture)/lib",
+        "file:vendor(peer@http:fixture?variant=local)/lib",
+        "example@file:vendor(peer@http:fixture)",
+        "example@file:vendor(peer@http:fixture)/lib(other@1.0.0)",
         "file:./vendor(test)/http:fixture",
         "example@file:./vendor(test)/http:fixture",
     ] {

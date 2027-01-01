@@ -182,14 +182,21 @@ fn redact_reference(value: &mut String) {
     };
     value.truncate(offset);
     let (prefix, url) = sanitized.split_at(start);
-    if pnpm_network::has_http_scheme(url) {
-        value.push_str(prefix);
+    value.push_str(prefix);
+    let end = url
+        .find(['?', '#'])
+        .unwrap_or(url.len());
+    let url = &url[..end];
+    // Parsing can rewrite a literal path component like `http:fixture`.
+    // Only reserialize URLs that could still contain userinfo.
+    if url.contains('@')
+        && pnpm_network::has_http_scheme(url)
+        && !url::Url::parse(url)
+            .is_ok_and(|parsed| parsed.username().is_empty() && parsed.password().is_none())
+    {
         value.push_str(&pnpm_network::redact_url_for_display(url));
     } else {
-        let end = url
-            .find(['?', '#'])
-            .unwrap_or(url.len());
-        value.push_str(&sanitized[..start + end]);
+        value.push_str(url);
     }
 }
 
@@ -204,6 +211,9 @@ fn reference_url_offset(value: &str) -> usize {
             });
     if !local {
         return 0;
+    }
+    if !value.ends_with(')') {
+        return value.len();
     }
     // A peer URL can contain unmatched parentheses. Identify each
     // name@version from the left without relying on a balanced suffix.
