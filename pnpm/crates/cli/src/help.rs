@@ -2,7 +2,10 @@
 
 mod report;
 
-use crate::parse_boundary::help_flags;
+use crate::parse_boundary::help_flags::{
+    self,
+    Invocation,
+};
 use clap::{
     Arg,
     ArgAction,
@@ -32,12 +35,13 @@ fn help_command() -> Command {
 }
 
 pub(crate) fn prepare(command: Command, argv: Vec<OsString>) -> Option<(Command, Vec<OsString>)> {
-    let (argv, json) = help_flags::extract(argv);
-    if !json {
-        return Some((command, argv));
+    match help_flags::extract(argv) {
+        Invocation::Standard(argv) => Some((command, argv)),
+        Invocation::JsonHelp(argv) => {
+            print_json(command, argv);
+            None
+        }
     }
-    print_json(command, argv);
-    None
 }
 
 fn print_json(command: Command, argv: Vec<OsString>) {

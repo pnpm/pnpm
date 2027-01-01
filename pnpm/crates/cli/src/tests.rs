@@ -67,9 +67,9 @@ fn help_as_a_script_argument_keeps_its_flags_after_prefix_removal() {
     ] {
         assert!(!crate::parse_boundary::help_flags::requests_json(&args));
         let (args, _) = crate::pm_prefix::strip_prefix(args);
-        let (_, prepared) = prepare_cli_argv(args.clone());
-        let (prepared, json_help) = crate::parse_boundary::help_flags::extract(prepared);
-        assert!(!json_help);
+        let (command, prepared) = prepare_cli_argv(args.clone());
+        let (_, prepared) =
+            crate::help::prepare(command, prepared).expect("script arguments bypass JSON help");
         assert_eq!(prepared, args);
     }
 }

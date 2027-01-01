@@ -9,11 +9,16 @@ use std::ffi::{
     OsString,
 };
 
-/// Strip help flags from normalized argv and report whether to print JSON.
+pub(crate) enum Invocation {
+    Standard(Vec<OsString>),
+    JsonHelp(Vec<OsString>),
+}
+
+/// Strip help flags from normalized argv.
 /// Clap's text help already lists all commands without the `--all` flag.
-pub(crate) fn extract(argv: Vec<OsString>) -> (Vec<OsString>, bool) {
+pub(crate) fn extract(argv: Vec<OsString>) -> Invocation {
     let Some(index) = help_index(&argv, 1) else {
-        return (argv, false);
+        return Invocation::Standard(argv);
     };
     let json = json_enabled(&argv);
     let end = before_separator(&argv).len();
@@ -31,7 +36,7 @@ pub(crate) fn extract(argv: Vec<OsString>) -> (Vec<OsString>, bool) {
             (!all).then_some(token)
         })
         .collect();
-    (argv, json)
+    if json { Invocation::JsonHelp(argv) } else { Invocation::Standard(argv) }
 }
 
 pub(crate) fn requests_json(argv: &[OsString]) -> bool {
