@@ -102,6 +102,23 @@ fn specified_scripts_match_utf16_code_units() {
     assert_eq!(ScriptSelector::new("/^..$/").unwrap().select(&manifest), vec!["😀".to_string()]);
 }
 
+/// Without the `u` flag, JavaScript reads `\u{2}` as `u` repeated twice,
+/// not as a code point escape.
+#[test]
+fn specified_scripts_read_braced_unicode_escapes_as_quantifiers() {
+    let manifest = json!({ "scripts": { "a": "echo a", "uu": "echo uu" } });
+    assert_eq!(
+        ScriptSelector::new(r"/^\u{2}$/").unwrap().select(&manifest),
+        vec!["uu".to_string()],
+    );
+    assert!(
+        ScriptSelector::new(r"/^\u{61}$/")
+            .unwrap()
+            .select(&manifest)
+            .is_empty(),
+    );
+}
+
 /// An exact hit wins over the regexp reading, so a script literally named
 /// like a regexp literal stays runnable.
 #[test]
