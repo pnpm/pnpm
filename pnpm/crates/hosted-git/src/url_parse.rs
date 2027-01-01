@@ -155,7 +155,14 @@ pub(super) struct UrlSegments {
 /// Shortcut form: pull user/project out of the opaque path. Matches
 /// upstream's shortcut branch verbatim.
 pub(super) fn shortcut_segments(parsed: &ParsedUrl) -> UrlSegments {
-    let mut pathname = parsed.pathname.as_str();
+    let with_host = parsed.host
+        .as_deref()
+        .filter(|host| !host.is_empty())
+        .map(|host| {
+            let tail = parsed.pathname.strip_prefix('/').unwrap_or(&parsed.pathname);
+            if tail.is_empty() { host.to_string() } else { format!("{host}/{tail}") }
+        });
+    let mut pathname = with_host.as_deref().unwrap_or(parsed.pathname.as_str());
     pathname = pathname.strip_prefix('/').unwrap_or(pathname);
     // Strip auth from the path. Upstream notes "we ignore auth
     // for shortcuts, so just trim it out".

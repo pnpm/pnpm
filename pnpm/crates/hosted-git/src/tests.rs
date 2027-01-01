@@ -413,3 +413,22 @@ fn gist_https_keeps_credentials() {
         "git+https://gist.github.com/abc123.git",
     );
 }
+
+#[test]
+fn double_slash_shortcut_keeps_host_segment() {
+    let github = HostedGit::from_url("github://owner/repo#v1").expect("recognised");
+    assert_eq!(github.host_type, HostedGitType::Github);
+    assert_eq!(github.user, "owner");
+    assert_eq!(github.project, "repo");
+    assert_eq!(github.committish.as_deref(), Some("v1"));
+
+    let gitlab = HostedGit::from_url("gitlab://group/subgroup/repo").expect("recognised");
+    assert_eq!(gitlab.host_type, HostedGitType::Gitlab);
+    assert_eq!(gitlab.user, "group/subgroup");
+    assert_eq!(gitlab.project, "repo");
+
+    let bitbucket = HostedGit::from_url("bitbucket://owner/repo").expect("recognised");
+    assert_eq!(bitbucket.host_type, HostedGitType::Bitbucket);
+    assert_eq!(bitbucket.user, "owner");
+    assert_eq!(bitbucket.project, "repo");
+}
