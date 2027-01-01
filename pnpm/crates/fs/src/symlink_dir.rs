@@ -237,7 +237,7 @@ fn force_symlink_inner(
 
     match initial_err.kind() {
         io::ErrorKind::NotFound => {
-            return retry_with_parent_created(target, link, tried, create_symlink, initial_err);
+            return retry_with_parent_created(target, link, tried, create_symlink, &initial_err);
         }
         io::ErrorKind::AlreadyExists | io::ErrorKind::IsADirectory => {}
         _ => return Err(initial_err),
@@ -280,7 +280,7 @@ fn retry_with_parent_created(
     link: &Path,
     tried: TriedOnce,
     create_symlink: fn(&Path, &Path) -> io::Result<()>,
-    initial_err: io::Error,
+    initial_err: &io::Error,
 ) -> io::Result<ForceSymlinkOutcome> {
     if tried.created_parent {
         return Err(io::Error::new(
