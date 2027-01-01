@@ -31,6 +31,7 @@ pub use selectors::{
 };
 
 mod activation;
+mod bootstrap;
 
 use crate::{
     cli_args::add::AddRequest,
@@ -170,6 +171,7 @@ fn check_bin_dir(global_bin_dir: &Path, off_path: OffPathBinDir) -> miette::Resu
     ) {
         (Ok(()), _) => Ok(()),
         (Err(pnpm_config::CheckGlobalBinDirError::NotInPath { .. }), OffPathBinDir::Allow) => {
+            bootstrap::repair_off_path_global_bin();
             Ok(())
         }
         (Err(error), _) => Err(miette::Report::new(error)),
