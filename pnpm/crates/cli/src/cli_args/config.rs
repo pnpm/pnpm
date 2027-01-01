@@ -408,7 +408,7 @@ fn set_yaml_setting(
         write(&camel_key, &Value::Null)?;
         return clear_other_spellings(&camel_key, given_key, write);
     }
-    let key = validate_yaml_target_key(key, target)?;
+    let key = nested::yaml_target_key(key, target, &cast)?;
     validate_nested_setting(&key, &cast, target)
         .map_err(|reason| match list_form_of_plain_value(&key, &cast, target) {
             Some(list) => {

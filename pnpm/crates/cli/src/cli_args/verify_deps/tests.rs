@@ -25,6 +25,10 @@ fn filter_selector_args_forward_the_selection_with_dependencies() {
         ["--filter=foo...", "--filter=bar..."],
     );
     assert_eq!(filter_selector_args(&[], &selectors(&["foo"]), &[]), ["--filter-prod=foo..."]);
+    assert_eq!(
+        filter_selector_args(&selectors(&["./packages/app"]), &selectors(&["."]), &[]),
+        ["--filter={./packages/app}...", "--filter-prod={.}..."],
+    );
 }
 
 #[test]

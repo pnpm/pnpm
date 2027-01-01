@@ -24,6 +24,7 @@ pub use include::{
     Include,
     IncludeError,
     IncludeSource,
+    LOCKFILE_FIELD_ALIASES,
     Ownership,
     PackageEntry,
     SETTINGS_FORBIDDEN_TO_PACKAGES,

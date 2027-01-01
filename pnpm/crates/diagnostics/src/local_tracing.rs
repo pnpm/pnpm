@@ -8,6 +8,10 @@ use tracing_subscriber::{
 };
 
 pub fn enable_tracing_by_env() {
+    enable_tracing_by_env_to(std::io::stdout);
+}
+
+pub fn enable_tracing_by_env_to<Writer: std::io::Write + 'static>(writer: fn() -> Writer) {
     let Ok(trace_var) = std::env::var("TRACE") else { return };
 
     use tracing_subscriber::{
@@ -28,13 +32,19 @@ pub fn enable_tracing_by_env() {
     let init_result = if std::env::var("TRACE_FORMAT").is_ok_and(|format| format == "json") {
         tracing_subscriber::registry()
             .with(layer)
-            .with(fmt::layer().json().flatten_event(true))
+            .with(
+                fmt::layer()
+                    .with_writer(writer)
+                    .json()
+                    .flatten_event(true),
+            )
             .try_init()
     } else {
         tracing_subscriber::registry()
             .with(layer)
             .with(
                 fmt::layer()
+                    .with_writer(writer)
                     .pretty()
                     .with_file(true)
                     .with_span_events(FmtSpan::CLOSE),

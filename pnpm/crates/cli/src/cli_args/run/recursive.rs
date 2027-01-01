@@ -302,12 +302,7 @@ impl RecursiveRun<'_, '_> {
             self.config,
             self.dir,
         )?;
-        verify_deps_before_recursive_run(
-            self.workspace_root,
-            verify_dirs,
-            self.config,
-            self.reporter,
-        )?;
+        verify_deps_before_recursive_run(self.dir, verify_dirs, self.config, self.reporter)?;
         let results = self.execute(&prepared)?;
         // The user ended the run, so pnpm ends the way the interrupted
         // script did rather than reporting the scripts as failed

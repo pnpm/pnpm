@@ -58,7 +58,7 @@ use std::{
 
 pub(super) struct ApplyMaterializationInputs<'a, 'selection> {
     pub(crate) completion: crate::install::state_options::ApplyCompletionContext<'a>,
-    pub(crate) mode: crate::install::state_options::CompletionMode,
+    pub(crate) mode: crate::install::state_options::CompletionMode<'a>,
     pub(crate) prior: crate::install::state_options::ApplyPriorState,
     pub(crate) projects: crate::install::state_options::ApplyProjectSelection<'a>,
     pub(crate) resolution: crate::install::state_options::ApplyResolutionState<'a>,
@@ -271,11 +271,7 @@ async fn apply<Reporter: self::Reporter + 'static>(
     tracing::info!(target: "pnpm::install", "Complete all");
 
     if complete_resolve_only::<Reporter>(&ResolveOnlyCompletionInputs {
-        mode: crate::install::state_options::CompletionMode {
-            resolve_only: inputs.mode.resolve_only,
-            dry_run: inputs.mode.dry_run,
-            peer_issues_sink_is_none: inputs.mode.peer_issues_sink_is_none,
-        },
+        mode: inputs.mode,
         peers: crate::install::state_options::PeerIssueLockfiles {
             wanted: inputs.resolution.existing_wanted,
             fresh: inputs.materialized.fresh_lockfile.as_ref(),

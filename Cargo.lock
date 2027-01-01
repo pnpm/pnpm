@@ -7567,6 +7567,7 @@ dependencies = [
  "pnpm-config",
  "pnpm-config-parse-overrides",
  "pnpm-deps-path",
+ "pnpm-env-placeholders",
  "pnpm-fs",
  "pnpm-package-manifest",
  "pnpm-tool-protocol",

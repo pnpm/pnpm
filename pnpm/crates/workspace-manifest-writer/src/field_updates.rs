@@ -19,6 +19,7 @@ use miette::Diagnostic;
 use pnpm_config::naming_cases::to_kebab_case;
 use pnpm_workspace::{
     FETCH_FIELD_ALIASES,
+    LOCKFILE_FIELD_ALIASES,
     VIRTUAL_STORE_FIELD_ALIASES,
 };
 use std::{
@@ -140,18 +141,9 @@ fn reject_shadowed_setting(
     if new_value.is_null() && has_flat_setting {
         return Ok(());
     }
-    let mut value = &document[section];
-    let mut nested = section.to_owned();
-    for field in path_in_section {
-        if is_scalar_shorthand_of(value, field) {
-            break;
-        }
-        value = &value[*field];
-        nested = format!("{nested}.{field}");
-    }
-    if value.is_null() {
+    let Some(nested) = shadowed_nested_setting(&document, section, path_in_section) else {
         return Ok(());
-    }
+    };
     Err(UpdateWorkspaceManifestError::ShadowedSetting {
         path: path.to_owned(),
         key: key.to_owned(),
@@ -159,14 +151,42 @@ fn reject_shadowed_setting(
     })
 }
 
-/// A scalar `fetch.retries` holds `max`, and a scalar `virtualStore` holds
-/// `type`.
+/// A scalar `perBranch` is the `enabled` shorthand when it is a boolean or
+/// an environment placeholder that can expand to one.
+pub(super) fn is_scalar_per_branch(value: &serde_json::Value) -> bool {
+    value.is_boolean()
+        || value
+            .as_str()
+            .is_some_and(|text| !pnpm_env_placeholders::placeholder_ranges(text).is_empty())
+}
+
+/// A scalar `fetch.retries` holds `max`, a scalar `lockfile.perBranch` holds
+/// `enabled`, and a scalar `virtualStore` holds `type`.
 fn is_scalar_shorthand_of(value: &serde_json::Value, field: &str) -> bool {
     match field {
         "max" => value.is_number(),
+        "enabled" => is_scalar_per_branch(value),
         "type" => value.is_string(),
         _ => false,
     }
+}
+
+/// The nested setting that shadows a flat one, when it holds a value.
+fn shadowed_nested_setting(
+    document: &serde_json::Value,
+    section: &str,
+    path_in_section: &[&str],
+) -> Option<String> {
+    let mut value = document.get(section)?;
+    let mut nested = section.to_owned();
+    for field in path_in_section {
+        if is_scalar_shorthand_of(value, field) {
+            break;
+        }
+        value = value.get(*field)?;
+        nested = format!("{nested}.{field}");
+    }
+    (!value.is_null()).then_some(nested)
 }
 
 /// The section, and the path in it, that take precedence over the flat
@@ -177,16 +197,18 @@ fn grouped_field(key: &str) -> Option<(&'static str, &'static [&'static str])> {
         "trustPolicyExcludePrune" => Some(("trustPolicy", &["unused"])),
         "trustPolicyIgnoreAfter" => Some(("trustPolicy", &["ignoreAfter"])),
         "enableGlobalVirtualStore" => Some(("virtualStore", &["type"])),
-        _ => FETCH_FIELD_ALIASES
-            .iter()
-            .find(|(_, alias)| *alias == key)
-            .map(|(path, _)| ("fetch", *path))
-            .or_else(|| {
-                VIRTUAL_STORE_FIELD_ALIASES
-                    .iter()
-                    .find(|(_, alias)| *alias == key)
-                    .map(|(path, _)| ("virtualStore", *path))
-            }),
+        _ => [
+            ("lockfile", LOCKFILE_FIELD_ALIASES.as_slice()),
+            ("fetch", FETCH_FIELD_ALIASES.as_slice()),
+            ("virtualStore", VIRTUAL_STORE_FIELD_ALIASES.as_slice()),
+        ]
+        .into_iter()
+        .find_map(|(section, aliases)| {
+            aliases
+                .iter()
+                .find(|(_, alias)| *alias == key)
+                .map(|(path, _)| (section, *path))
+        }),
     }
 }
 

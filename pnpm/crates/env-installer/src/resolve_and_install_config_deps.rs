@@ -127,18 +127,23 @@ pub async fn resolve_and_install_config_deps_updating<Reporter: self::Reporter>(
         plan_config_deps(&mut env_lockfile, config_deps, updates, opts)?;
     let coverage_changed = !config_deps.is_empty()
         && !covers_resolve_platforms(&env_lockfile, opts.lockfile.resolve_platforms);
-    let lockfile_changed = lockfile_changed || coverage_changed;
+    let needs_update = lockfile_changed || coverage_changed || !to_resolve.is_empty();
 
-    if opts.lockfile.frozen && (lockfile_changed || !to_resolve.is_empty()) {
+    if opts.lockfile.frozen && needs_update {
         return Err(ConfigDepError::FrozenLockfileOutdated {
             message: r#"Cannot update configDependencies with "frozen-lockfile" because the lockfile is not up to date"#.to_string(),
         });
     }
 
-    if to_resolve.is_empty() && !lockfile_changed {
+    if !needs_update {
         verify_config_dep_resolutions(&env_lockfile, config_deps, opts).await?;
-        install_config_deps::<Reporter>(&env_lockfile, opts).await?;
+        if opts.mode != crate::ConfigDepsInstallMode::Preview {
+            install_config_deps::<Reporter>(&env_lockfile, opts).await?;
+        }
         return Ok(BTreeMap::new());
+    }
+    if opts.mode == crate::ConfigDepsInstallMode::Preview {
+        return Err(ConfigDepError::PreviewRequiresConfigDeps);
     }
 
     let saved_specifiers =

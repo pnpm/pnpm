@@ -8,12 +8,15 @@ use super::{
     filter_graphs::selector_filter_options,
     linked_dependencies::LinkedEdgesConfig,
 };
-use crate::cli_args::verify_deps::with_dependencies;
 use indexmap::IndexMap;
 use pnpm_config::Config;
 use pnpm_package_manager::{
     GraphSequencerResult,
     graph_sequencer,
+};
+use pnpm_workspace_projects_filter::{
+    parse_project_selector,
+    project_selector_with_dependencies,
 };
 use pnpm_workspace_projects_graph::ProjectGraph;
 use rayon::prelude::*;
@@ -208,9 +211,8 @@ fn install_selected_projects(
         .ordered_filters()
         .into_iter()
         .map(|(source, filter)| {
-            let expanded = with_dependencies(filter);
-            let mut selector =
-                pnpm_workspace_projects_filter::parse_project_selector(&expanded, prefix);
+            let expanded = project_selector_with_dependencies(filter);
+            let mut selector = parse_project_selector(&expanded, prefix);
             selector.follow_prod_deps_only = source == pnpm_config::FilterSource::FilterProd;
             selector
         })

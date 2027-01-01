@@ -1561,11 +1561,22 @@ fn exec_installs_the_changed_dependencies_of_a_project_a_filtered_install_left_b
     drop((root, mock_instance));
 }
 
-/// A selected project needs the workspace projects it depends on installed
-/// too, so the install the gate spawns selects the dependencies of the
-/// selected projects.
 #[test]
 fn filtered_exec_installs_the_workspace_dependencies_of_the_selected_projects() {
+    check_filtered_exec_workspace_dependencies(".", "foo");
+}
+
+#[test]
+fn filtered_exec_installs_workspace_dependencies_for_a_directory_selector() {
+    check_filtered_exec_workspace_dependencies(".", "./packages/foo");
+}
+
+#[test]
+fn filtered_exec_installs_workspace_dependencies_from_the_selected_directory() {
+    check_filtered_exec_workspace_dependencies("packages/foo", ".");
+}
+
+fn check_filtered_exec_workspace_dependencies(cwd: &str, selector: &str) {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
@@ -1592,12 +1603,20 @@ fn filtered_exec_installs_the_workspace_dependencies_of_the_selected_projects() 
         );
     }
 
-    let output = pnpm_in(&workspace)
-        .with_args(["--filter", "foo", "exec", "node", "-e", r#"process.stdout.write("foo-ok")"#])
+    let output = pnpm_in(&workspace.join(cwd))
+        .with_args([
+            "--filter",
+            selector,
+            "exec",
+            "node",
+            "-e",
+            r#"process.stdout.write("foo-ok")"#,
+        ])
         .output()
         .expect("spawn pacquet exec");
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(output.status.success(), "the filtered exec must succeed:\n{stderr}");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "foo-ok");
     assert!(
         workspace.join("packages/bar/node_modules/@pnpm.e2e/foo").exists(),
         "the filtered exec must install the workspace dependency of the selected project:\n{stderr}",

@@ -424,6 +424,22 @@ fn forbidden_package_setting() {
 }
 
 #[test]
+fn forbidden_package_setting_inside_a_grouped_section() {
+    let error = load_error(&[
+        (
+            "pnpm-workspace.yaml",
+            "configDependencies:\n  policy: 1.0.0\ninclude:\n  policy: [lockfile]\n",
+        ),
+        (
+            "node_modules/.pnpm-config/policy/package.json",
+            r#"{"name":"policy","pnpm":{"config":"./config.yaml"}}"#,
+        ),
+        ("node_modules/.pnpm-config/policy/config.yaml", "lockfile:\n  dir: /another/project\n"),
+    ]);
+    assert!(matches!(error, IncludeError::ForbiddenPackageSetting { .. }), "{error:?}");
+}
+
+#[test]
 fn include_index_not_a_mapping() {
     let error = load_error(&[("pnpm-workspace.yaml", "include: ['./a.yaml']\n")]);
     assert!(matches!(error, IncludeError::IndexNotAMapping), "{error:?}");
@@ -1428,6 +1444,70 @@ fn a_config_dependency_delegated_trust_policy_owns_the_fields_it_sets() {
     {
         assert_eq!(local_owner(&document, &setting(key)).as_deref(), Some("@acme/policy"));
     }
+}
+
+#[test]
+fn grouped_lockfile_settings_cannot_override_another_owner() {
+    for (key, flat, value) in [
+        ("lockfileDir", "lockfileDir: ./lock", "{dir: ./lock}"),
+        (
+            "lockfileIncludeTarballUrl",
+            "lockfileIncludeTarballUrl: true",
+            "{includeTarballUrl: true}",
+        ),
+        ("excludeLinksFromLockfile", "excludeLinksFromLockfile: true", "{excludeLinks: true}"),
+        ("sharedWorkspaceLockfile", "sharedWorkspaceLockfile: false", "{shared: false}"),
+        ("gitBranchLockfile", "gitBranchLockfile: true", "{perBranch: true}"),
+        ("gitBranchLockfile", "gitBranchLockfile: true", "{perBranch: {enabled: true}}"),
+        ("mergeGitBranchLockfiles", "mergeGitBranchLockfiles: true", "{perBranch: {merge: true}}"),
+        (
+            "mergeGitBranchLockfilesBranchPattern",
+            "mergeGitBranchLockfilesBranchPattern: [main]",
+            "{perBranch: {mergeOn: [main]}}",
+        ),
+    ] {
+        let dir = workspace(&[
+            ("pnpm-workspace.yaml", &format!("include:\n  ./lockfile.yaml: [lockfile]\n{flat}\n")),
+            ("lockfile.yaml", &format!("lockfile: {value}\n")),
+        ]);
+        let error = load(dir.path()).unwrap_err();
+        assert!(matches!(error, IncludeError::DuplicateSetting { .. }), "{key}: {error:?}");
+    }
+}
+
+#[test]
+fn unset_lockfile_fields_leave_flat_settings_to_their_owner() {
+    for value in [
+        "null",
+        "{dir: null, includeTarballUrl: null, excludeLinks: null, shared: null, perBranch: null}",
+        "{perBranch: {enabled: null, merge: null, mergeOn: null}}",
+    ] {
+        let dir = workspace(&[
+            (
+                "pnpm-workspace.yaml",
+                concat!(
+                    "include:\n  ./lockfile.yaml: [lockfile]\n",
+                    "lockfileDir: ./lock\nlockfileIncludeTarballUrl: true\n",
+                    "excludeLinksFromLockfile: true\nsharedWorkspaceLockfile: false\n",
+                    "gitBranchLockfile: true\nmergeGitBranchLockfiles: true\n",
+                    "mergeGitBranchLockfilesBranchPattern: [main]\n",
+                ),
+            ),
+            ("lockfile.yaml", &format!("lockfile: {value}\n")),
+        ]);
+        load(dir.path()).unwrap();
+    }
+}
+
+#[test]
+fn lockfile_dir_in_a_fragment_is_rebased() {
+    let dir = workspace(&[
+        ("ws/pnpm-workspace.yaml", "include:\n  ../shared/lockfile.yaml: [lockfile]\n"),
+        ("shared/lockfile.yaml", "lockfile: {dir: config/lock}\n"),
+    ]);
+    let expected: yaml_serde::Value =
+        yaml_serde::from_str("lockfile:\n  dir: ../shared/config/lock\n").unwrap();
+    assert_eq!(merged(&dir.path().join("ws")), expected);
 }
 
 #[test]

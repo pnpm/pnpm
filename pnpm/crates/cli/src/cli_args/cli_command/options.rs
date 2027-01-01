@@ -1,5 +1,8 @@
 use super::{
-    super::reporter::ReporterType,
+    super::{
+        accepts_run_options,
+        reporter::ReporterType,
+    },
     CliArgs,
     CliCommand,
 };
@@ -92,7 +95,7 @@ impl CliArgs {
             self.validate_if_present_top_level_option()?;
         }
         if self.workspace.ordering.parallel {
-            self.validate_parallel_global_option()?;
+            self.validate_run_scoped_global_option("--parallel")?;
         }
         if self.workspace.execution.sequential {
             self.validate_sequential_top_level_option()?;
@@ -240,15 +243,9 @@ impl CliArgs {
     }
 
     fn validate_run_scoped_global_option(&self, option: &str) -> Result<(), clap::Error> {
-        if matches!(
-            self.command,
-            CliCommand::Run(_)
-                | CliCommand::Exec(_)
-                | CliCommand::External(_)
-                | CliCommand::Test(_)
-                | CliCommand::Start(_)
-                | CliCommand::Stop(_),
-        ) {
+        if matches!(self.command, CliCommand::External(_))
+            || accepts_run_options((&self.command).into())
+        {
             return Ok(());
         }
         Err(Self::unexpected_argument_error(option))
@@ -282,21 +279,6 @@ impl CliArgs {
             return Ok(());
         }
         self.validate_run_scoped_global_option("--no-bail")
-    }
-
-    fn validate_parallel_global_option(&self) -> Result<(), clap::Error> {
-        if matches!(
-            self.command,
-            CliCommand::Run(_)
-                | CliCommand::Exec(_)
-                | CliCommand::External(_)
-                | CliCommand::Test(_)
-                | CliCommand::Start(_)
-                | CliCommand::Stop(_),
-        ) {
-            return Ok(());
-        }
-        Err(Self::unexpected_argument_error("--parallel"))
     }
 }
 

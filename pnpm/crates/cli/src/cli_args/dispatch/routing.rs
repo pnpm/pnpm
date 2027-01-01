@@ -5,6 +5,7 @@ use super::{
         dispatch_query,
         dispatch_script,
         pack::PACK_ERROR_CONTEXT,
+        pre_command::EntryPoint,
     },
     CommandFuture,
     RunCtx,
@@ -170,23 +171,27 @@ fn route_maintenance<'a>(
 pub(super) fn exit_on_json_error(
     result: miette::Result<()>,
     print_json_errors: bool,
+    entry_point: EntryPoint,
 ) -> miette::Result<()> {
     if let Err(error) = &result
         && print_json_errors
     {
-        print_json_error(error);
+        print_json_error(error, entry_point);
         // A JSON-mode command exits non-zero after its own report.
         pnpm_executor::exit(1);
     }
     result
 }
 
-pub(super) fn print_json_error(error: &miette::Report) {
+fn print_json_error(error: &miette::Report, entry_point: EntryPoint) {
     let code = error
         .code()
         .map(|code| code.to_string())
         .unwrap_or_else(|| "pnpm".to_string());
-    let message = json_error_message(error);
+    let mut message = json_error_message(error);
+    if entry_point == EntryPoint::InstallPreview {
+        message = crate::cli_args::install::preview::redact_error(&message);
+    }
     let mut error_body = serde_json::json!({
         "code": code,
         "message": message,

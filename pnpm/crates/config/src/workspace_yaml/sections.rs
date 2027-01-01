@@ -256,13 +256,52 @@ pub enum LockfileSetting {
     Settings(LockfileSettings),
 }
 
-/// What the lockfile records beyond the resolved dependency graph.
+/// What the lockfile records beyond the resolved dependency graph, and where
+/// and how pnpm writes it.
 #[derive(Debug, Default, Clone, PartialEq, serde::Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct LockfileSettings {
     pub include_resolution_settings: Option<bool>,
     pub integrity_target: Option<pnpm_lockfile::IntegrityTarget>,
     pub format: Option<pnpm_lockfile::LockfileFormat>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dir: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub include_tarball_url: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exclude_links: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shared: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub per_branch: Option<PerBranchSetting>,
+}
+
+/// `lockfile.perBranch` as written: either a boolean that enables branch
+/// lockfiles, or the section carrying all its parts.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PerBranchSetting {
+    Enabled(bool),
+    Section(PerBranchSettings),
+}
+
+#[derive(Debug, Default, Clone, PartialEq, serde::Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct PerBranchSettings {
+    pub enabled: Option<bool>,
+    pub merge: Option<bool>,
+    pub merge_on: Option<Vec<String>>,
+}
+
+impl From<PerBranchSetting> for PerBranchSettings {
+    fn from(setting: PerBranchSetting) -> Self {
+        match setting {
+            PerBranchSetting::Enabled(enabled) => {
+                Self { enabled: Some(enabled), ..Self::default() }
+            }
+            PerBranchSetting::Section(section) => section,
+        }
+    }
 }
 
 /// `sideEffectsCache` as written: either a bare boolean, or the declaration

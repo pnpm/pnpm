@@ -251,3 +251,5 @@ fn dry_run_rejects_pnpr_server() {
 
     drop((root, mock_instance));
 }
+
+mod json;

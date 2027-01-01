@@ -18,9 +18,13 @@ use crate::{
 use indexmap::IndexMap;
 use pnpm_env_replace::SystemEnv;
 use pnpm_network::redact_and_sanitize;
-use serde::de::{
-    DeserializeOwned,
-    IgnoredAny,
+use pnpm_workspace::LOCKFILE_FIELD_ALIASES;
+use serde::{
+    Deserialize,
+    de::{
+        DeserializeOwned,
+        IgnoredAny,
+    },
 };
 use std::{
     fs,
@@ -91,6 +95,8 @@ impl TrustedSettings {
     /// key names, which would drift from the structs: a key serde did not
     /// recognize is absent from the serialized settings, and one
     /// [`crate::WorkspaceSettings::clear_workspace_only_fields`] zeroed is null there.
+    /// A grouped section counts as kept only when it supplied a field whose
+    /// flat setting survived.
     ///
     /// A dropped camelCase key pnpm's `isConfigFileKey` accepts stays silent:
     /// pnpm honors it in this file, so the fix is to honor it too, and until
@@ -103,16 +109,13 @@ impl TrustedSettings {
         let Ok(serde_json::Value::Object(kept)) = self.to_json() else {
             return;
         };
-
         let mut dropped = DroppedKeys::default();
         for key in document
             .iter()
             .filter(|(_, value)| value.is_some())
             .map(|(key, _)| key)
         {
-            if key == SCHEMA_DIRECTIVE_KEY
-                || matches!(kept.get(key), Some(value) if !value.is_null())
-            {
+            if key == SCHEMA_DIRECTIVE_KEY || key_survived(key, text, &kept) {
                 continue;
             }
             // The key comes from a file the machine's user controls, but the
@@ -122,6 +125,43 @@ impl TrustedSettings {
         }
         dropped.warn(path);
     }
+}
+
+#[derive(Deserialize)]
+struct RawLockfileDocument {
+    lockfile: Option<serde_json::Value>,
+}
+
+fn key_survived(key: &str, text: &str, kept: &serde_json::Map<String, serde_json::Value>) -> bool {
+    if matches!(kept.get(key), Some(value) if !value.is_null()) {
+        return true;
+    }
+    if key != "lockfile" {
+        return false;
+    }
+    let Some(section) = serde_saphyr::from_str::<RawLockfileDocument>(text)
+        .ok()
+        .and_then(|document| document.lockfile)
+    else {
+        return false;
+    };
+    LOCKFILE_FIELD_ALIASES
+        .iter()
+        .any(|(path, alias)| {
+            matches!(kept.get(*alias), Some(value) if !value.is_null())
+                && grouped_field_defined(&section, path)
+        })
+}
+
+fn grouped_field_defined(section: &serde_json::Value, path: &[&str]) -> bool {
+    let mut value = section;
+    for field in path {
+        match value.get(*field) {
+            Some(nested) => value = nested,
+            None => return *field == "enabled" && !value.is_object() && !value.is_null(),
+        }
+    }
+    !value.is_null()
 }
 
 fn read_global<Settings: DeserializeOwned + Default>(

@@ -291,6 +291,7 @@ test('expands placeholder fallbacks and keeps an escaped placeholder literal, as
   assert.equal(token('\\${NPM_TOKEN}', { NPM_TOKEN: 'set-token' }), 'Bearer ${NPM_TOKEN}')
   assert.equal(token('\\\\${NPM_TOKEN}', { NPM_TOKEN: 'set-token' }), 'Bearer \\set-token')
   assert.equal(token('${NPM_TOKEN}'), undefined)
+  assert.equal(token('prefix-${NPM_TOKEN}', { NPM_TOKEN: '' }), undefined)
 })
 
 describe('ca', () => {

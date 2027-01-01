@@ -1,5 +1,8 @@
+pub(crate) mod preview;
+
 pub(crate) use arguments::InstallEntryMode;
 pub use arguments::{
+    InstallCommandArgs,
     InstallFetchArgs,
     InstallLockfileArgs,
     InstallMaterializationArgs,
@@ -410,6 +413,14 @@ impl InstallArgs {
         prepared: Option<pnpm_package_manager::PreparedFrozenInstall>,
     ) -> miette::Result<()> {
         let install = self.build_local_install(state, link);
+        if let Some(preview) = self.materialization.entry_mode.preview() {
+            let diff = install
+                .preview::<Reporter>(selection.map(workspace_install_selection))
+                .await
+                .wrap_err("installing dependencies")?;
+            preview.record(state, diff);
+            return Ok(());
+        }
         match selection {
             Some(selection) => {
                 install.run_selected_prepared::<Reporter>(

@@ -410,6 +410,7 @@ impl<'a> RunExecution<'a> {
             mode: crate::install::state_options::CompletionMode {
                 resolve_only: self.mode.resolve_only,
                 dry_run: self.install.execution.dry_run,
+                preview: self.options.save.preview,
                 peer_issues_sink_is_none: self.mode.peer_issues_sink_is_none,
             },
             prior: self.take_apply_prior_state(loaded, dispatched.modules),

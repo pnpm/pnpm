@@ -379,6 +379,7 @@ fn report_summary_global_flag_parses_for_publish() {
 #[test]
 fn script_scoped_global_flags_reject_unrelated_commands() {
     for argv in [
+        ["pacquet", "install", "--parallel"].as_slice(),
         ["pacquet", "install", "--report-summary"].as_slice(),
         ["pacquet", "install", "--resume-from", "pkg"].as_slice(),
         ["pacquet", "install", "--no-bail"].as_slice(),

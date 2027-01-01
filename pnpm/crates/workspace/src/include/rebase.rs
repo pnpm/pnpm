@@ -65,8 +65,20 @@ pub fn rebase_setting(name: &str, value: &mut Value, from_dir: &Path, to_dir: &P
                 rewrite(dir, &path);
             }
         }
+        "lockfile" => rebase_lockfile_section(value, from_dir, to_dir),
         name if PATH_SETTINGS.contains(&name) => rewrite(value, &path),
         _ => {}
+    }
+}
+
+fn rebase_lockfile_section(section: &mut Value, from_dir: &Path, to_dir: &Path) {
+    let Value::Mapping(map) = section else { return };
+    for (field, entry) in map.iter_mut() {
+        if field.as_str() == Some("dir")
+            && let Some(rebased) = entry.as_str().and_then(|dir| rebase_path(dir, from_dir, to_dir))
+        {
+            *entry = Value::String(rebased);
+        }
     }
 }
 

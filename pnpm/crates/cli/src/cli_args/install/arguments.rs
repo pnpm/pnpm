@@ -1,5 +1,17 @@
-use super::NodeLinkerArg;
+use super::{
+    NodeLinkerArg,
+    preview::InstallPreview,
+};
 use crate::cli_args::lockfile_dir::LockfileDirArg;
+#[derive(Debug, clap::Args)]
+pub struct InstallCommandArgs {
+    #[clap(flatten)]
+    pub args: super::InstallArgs,
+    /// With --dry-run, print dependency and package snapshot changes as JSON.
+    #[clap(long, requires = "dry_run")]
+    pub json: bool,
+}
+
 #[derive(Debug, Default, Clone, clap::Args)]
 #[expect(clippy::struct_excessive_bools, reason = "flags mirror `pnpm install`'s CLI options")]
 pub struct InstallLockfileArgs {
@@ -148,22 +160,27 @@ pub struct InstallMaterializationArgs {
     /// its scripts instead. Repeat or comma-separate for multiple.
     #[clap(long = "allow-build")]
     pub allow_build: Vec<String>,
-    /// Distinguishes `pnpm ci` from a standard `pnpm install` so the
-    /// pipeline validates frozen lockfiles before cleaning `node_modules`
-    /// and skips the repeat-install shortcut.
     #[clap(skip)]
     pub(crate) entry_mode: InstallEntryMode,
 }
 
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Default, Clone)]
 pub(crate) enum InstallEntryMode {
     #[default]
     Standard,
     CleanInstall,
+    JsonPreview(InstallPreview),
 }
 
 impl InstallEntryMode {
-    pub(crate) fn is_clean_install(self) -> bool {
+    pub(crate) fn preview(&self) -> Option<&InstallPreview> {
+        match self {
+            Self::JsonPreview(preview) => Some(preview),
+            Self::Standard | Self::CleanInstall => None,
+        }
+    }
+
+    pub(crate) fn is_clean_install(&self) -> bool {
         matches!(self, Self::CleanInstall)
     }
 }

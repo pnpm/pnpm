@@ -51,11 +51,6 @@ impl WorkspaceSettings {
         overlay_some(&mut config.loglevel, self.loglevel.take());
         overlay_some(&mut config.reporter, self.reporter.take());
 
-        // pnpm spells the setting `gitBranchLockfile` and exposes the
-        // resolved answer as `useGitBranchLockfile`; the macro below can
-        // only apply fields the two structs name identically.
-        overlay(&mut config.use_git_branch_lockfile, self.git_branch_lockfile.take());
-
         self.flatten_grouped_settings();
 
         // Flatten first so the section's `type` reaches this field; apply it
@@ -69,6 +64,10 @@ impl WorkspaceSettings {
         }
 
         self.flatten_package_maps();
+        // pnpm spells the setting `gitBranchLockfile` and exposes the
+        // resolved answer as `useGitBranchLockfile`; the macro below can
+        // only apply fields the two structs name identically.
+        overlay(&mut config.use_git_branch_lockfile, self.git_branch_lockfile.take());
         identically_named_settings!(apply);
         self.apply_lockfile(config);
 

@@ -469,9 +469,9 @@ fn adopt(descriptor: libc::c_int) -> io::Result<File> {
 fn search_only_flags() -> libc::c_int {
     #[cfg(target_os = "linux")]
     let access = libc::O_PATH;
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "illumos"))]
     let access = libc::O_SEARCH;
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "illumos")))]
     let access = libc::O_RDONLY;
     access | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC
 }

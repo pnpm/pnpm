@@ -36,6 +36,7 @@ use derive_more::{
     Error,
 };
 use miette::Diagnostic;
+use pnpm_fs::is_dir_not_empty;
 use std::{
     collections::HashSet,
     fs,
@@ -415,7 +416,7 @@ fn remove_slot_dir(path: &Path) -> Result<(), PruneError> {
 /// directory and report whether it actually disappeared. Returns
 /// `Ok(true)` when the directory was empty and is now gone,
 /// `Ok(false)` when it survived because something raced into it
-/// (`DirectoryNotEmpty`) or was already missing (`NotFound`), and
+/// ([`is_dir_not_empty`]) or was already missing (`NotFound`), and
 /// propagates any other I/O error.
 ///
 /// Pacquet deliberately diverges from pnpm here. pnpm recursively
@@ -429,11 +430,7 @@ fn remove_slot_dir(path: &Path) -> Result<(), PruneError> {
 fn remove_empty_dir(path: &Path) -> Result<bool, PruneError> {
     match fs::remove_dir(path) {
         Ok(()) => Ok(true),
-        Err(error)
-            if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::DirectoryNotEmpty) =>
-        {
-            Ok(false)
-        }
+        Err(error) if error.kind() == ErrorKind::NotFound || is_dir_not_empty(&error) => Ok(false),
         Err(error) => Err(PruneError::RemoveSlot { path: path.to_path_buf(), error }),
     }
 }

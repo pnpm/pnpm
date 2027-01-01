@@ -40,6 +40,7 @@ pub use get_changed_projects::{
 pub use parse_project_selector::{
     ProjectSelector,
     parse_project_selector,
+    project_selector_with_dependencies,
     rebase_project_selector,
 };
 pub use pnpm_workspace_projects_graph::{

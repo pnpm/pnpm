@@ -38,13 +38,18 @@ impl UnmatchedFilters {
     /// returned error carries [`super::NO_MATCHING_PROJECTS_CODE`], which
     /// `is_reported_error` recognizes as already-printed.
     pub fn report(self) -> miette::Report {
+        let error = self.into_error();
+        pnpm_diagnostics::println!("{error}");
+        error.into()
+    }
+
+    pub(crate) fn into_error(self) -> NoMatchingProjects {
         let message = if self.projects == 0 {
             format!(r#"No projects found in "{}""#, self.workspace_dir.display())
         } else {
             no_projects_matched_message(&self.workspace_dir)
         };
-        pnpm_diagnostics::println!("{message}");
-        NoMatchingProjects { message }.into()
+        NoMatchingProjects { message }
     }
 }
 

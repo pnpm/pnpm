@@ -111,6 +111,23 @@ where
         .await
     }
 
+    /// Resolve a dry run and return the diff without printing the text report.
+    pub async fn preview<Reporter: self::Reporter + 'static>(
+        mut self,
+        selection: Option<WorkspaceInstallSelection<'_>>,
+    ) -> Result<crate::InstallPreviewDiff, InstallError> {
+        self.execution.dry_run = true;
+        self.lockfile_policy.disable_optimistic_repeat = true;
+        let preview = std::sync::OnceLock::new();
+        Box::pin(self.run_inner::<Reporter>(InstallRunOptions {
+            selection,
+            save: InstallSaveOptions { preview: Some(&preview), ..Default::default() },
+            ..Default::default()
+        }))
+        .await?;
+        Ok(preview.into_inner().unwrap_or_default())
+    }
+
     /// Execute as a check: the run resolves the wanted lockfile afresh as a
     /// lockfile-only install, overriding the caller's frozen-lockfile and
     /// repeat-install policies.
@@ -352,8 +369,7 @@ where
             save: InstallSaveOptions {
                 lockfile: false,
                 workspace_state: false,
-                lockfile_check: None,
-                recorded_trust_lockfile: None,
+                ..InstallSaveOptions::default()
             },
             manifests: InstallManifestOptions {
                 deploy_hook: true,

@@ -15,6 +15,7 @@ use miette::Diagnostic;
 use pnpm_fs::{
     FileMode,
     file_mode::is_executable,
+    is_dir_not_empty,
 };
 use rayon::prelude::*;
 use std::{
@@ -334,11 +335,7 @@ fn remove_tmp(store_dir: &StoreDir) -> Result<(), PruneCasError> {
     }
     match fs::remove_dir(&tmp) {
         Ok(()) => Ok(()),
-        Err(error)
-            if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::DirectoryNotEmpty) =>
-        {
-            Ok(())
-        }
+        Err(error) if error.kind() == ErrorKind::NotFound || is_dir_not_empty(&error) => Ok(()),
         Err(error) => Err(PruneCasError::RemoveTmp { path: tmp, error }),
     }
 }

@@ -1210,6 +1210,112 @@ fn deleting_fetch_retries_max_handles_both_spellings() {
 }
 
 #[test]
+fn setting_a_lockfile_per_branch_field_keeps_the_scalar_enabled() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let path = workspace.join("pnpm-workspace.yaml");
+    let original = "lockfile:\n  perBranch: true\n";
+    fs::write(&path, original).unwrap();
+    pnpm_in(&workspace)
+        .with_args(["config", "set", "--location=project", "lockfile.perBranch.merge", "true"])
+        .assert()
+        .success();
+    for (key, expected) in [
+        ("gitBranchLockfile", "true\n"),
+        ("mergeGitBranchLockfiles", "true\n"),
+        ("lockfile.perBranch.enabled", "true\n"),
+        ("lockfile.perBranch.merge", "true\n"),
+    ] {
+        pnpm_in(&workspace)
+            .with_args(["config", "get", key])
+            .assert()
+            .success()
+            .stdout(expected);
+    }
+    let dirty = fs::read_to_string(&path).unwrap();
+    let output = pnpm_in(&workspace)
+        .with_args(["config", "set", "--location=project", "gitBranchLockfile", "false"])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let message = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    assert!(message.contains("lockfile.perBranch.enabled"), "{message}");
+    assert_eq!(fs::read_to_string(&path).unwrap(), dirty);
+    pnpm_in(&workspace)
+        .with_args(["config", "delete", "--location=project", "lockfile.perBranch.enabled"])
+        .assert()
+        .success();
+    let saved: serde_json::Value =
+        serde_saphyr::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(saved, serde_json::json!({"lockfile": {"perBranch": {"merge": true}}}));
+    drop(root);
+}
+
+#[test]
+fn global_lockfile_exclude_links_applies_and_guards_its_flat_setting() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let config_home = root.path().join("xdg-config");
+    let command = || pnpm_in(&workspace).with_env("XDG_CONFIG_HOME", &config_home);
+    command()
+        .with_args(["config", "set", "-g", "lockfile.excludeLinks", "true"])
+        .assert()
+        .success();
+    for key in ["excludeLinksFromLockfile", "lockfile.excludeLinks"] {
+        let output = command()
+            .with_args(["config", "get", key])
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        assert_eq!(String::from_utf8_lossy(&output.stdout), "true\n", "{key}");
+        assert!(!String::from_utf8_lossy(&output.stderr).contains("ignored"), "{output:?}");
+    }
+    let refused = command()
+        .with_args(["config", "set", "-g", "lockfile.dir", "./lock"])
+        .output()
+        .unwrap();
+    assert!(!refused.status.success());
+    let refused = command()
+        .with_args(["config", "set", "-g", "excludeLinksFromLockfile", "false"])
+        .output()
+        .unwrap();
+    assert!(!refused.status.success());
+    drop(root);
+}
+
+#[test]
+fn setting_a_whole_lockfile_section_respects_settings_owned_by_another_file() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let included = workspace.join("lockfile.yaml");
+    let original = "lockfile:\n  shared: false\n";
+    fs::write(
+        workspace.join("pnpm-workspace.yaml"),
+        "include:\n  ./lockfile.yaml: [lockfile]\nlockfileDir: ./lock\n",
+    )
+    .unwrap();
+    fs::write(&included, original).unwrap();
+    let set_lockfile = |section: &str| {
+        pnpm_in(&workspace)
+            .with_args(["config", "set", "--location=project", "--json", "lockfile", section])
+            .output()
+            .unwrap()
+    };
+    let refused = set_lockfile(r#"{"dir":"config/lock"}"#);
+    assert!(!refused.status.success(), "{refused:?}");
+    assert_eq!(fs::read_to_string(&included).unwrap(), original);
+    let accepted = set_lockfile(r#"{"shared":true}"#);
+    assert!(accepted.status.success(), "{accepted:?}");
+    pnpm_in(&workspace)
+        .with_args(["config", "get", "sharedWorkspaceLockfile"])
+        .assert()
+        .success()
+        .stdout("true\n");
+    drop(root);
+}
+
+#[test]
 fn virtual_store_field_applies_and_guards_its_flat_settings() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
     let included = workspace.join("config/layout.yaml");

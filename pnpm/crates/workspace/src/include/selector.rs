@@ -91,7 +91,10 @@ impl Include {
         let SettingSlot::Setting(name) = slot else {
             return false;
         };
-        if matches!(key, "agePolicy" | "trustPolicy" | "init" | "fetch" | "virtualStore") {
+        if matches!(
+            key,
+            "agePolicy" | "trustPolicy" | "lockfile" | "init" | "fetch" | "virtualStore"
+        ) {
             return true;
         }
         name.strip_suffix(".unused") == Some(key)
@@ -169,8 +172,11 @@ pub(super) fn defined_slots(key: &str, value: &Value) -> Vec<SettingSlot> {
                 ("ignoreAfter", "trustPolicyIgnoreAfter"),
             ],
         ),
-        "fetch" => add_section_slots(&mut slots, value, &FETCH_FIELD_ALIASES),
-        "virtualStore" => add_section_slots(&mut slots, value, &VIRTUAL_STORE_FIELD_ALIASES),
+        "fetch" => add_section_slots(&mut slots, value, &FETCH_FIELD_ALIASES, "max"),
+        "lockfile" => add_section_slots(&mut slots, value, &LOCKFILE_FIELD_ALIASES, "enabled"),
+        "virtualStore" => {
+            add_section_slots(&mut slots, value, &VIRTUAL_STORE_FIELD_ALIASES, "type");
+        }
         _ => add_option_slots(&mut slots, key, value),
     }
     slots
@@ -212,30 +218,47 @@ pub const FETCH_FIELD_ALIASES: [(&[&str], &str); 7] = [
 ];
 
 /// The path of each field in the `virtualStore` section, with the flat
-/// setting it groups.
+/// setting it groups. A scalar `virtualStore` stands for `type`.
 pub const VIRTUAL_STORE_FIELD_ALIASES: [(&[&str], &str); 3] = [
     (&["type"], "virtualStoreType"),
     (&["dir"], "virtualStoreDir"),
     (&["dirMaxLength"], "virtualStoreDirMaxLength"),
 ];
 
-fn add_section_slots(slots: &mut Vec<SettingSlot>, section: &Value, aliases: &[(&[&str], &str)]) {
+/// Adds the flat setting of each field the section defines. A scalar in the
+/// place of a mapping stands for `scalar_field`.
+fn add_section_slots(
+    slots: &mut Vec<SettingSlot>,
+    section: &Value,
+    aliases: &[(&[&str], &str)],
+    scalar_field: &str,
+) {
     for &(path, alias) in aliases {
-        if defines_field(section, path) {
+        if defines_nested_field(section, path, scalar_field) {
             slots.push(SettingSlot::Setting(alias.to_owned()));
         }
     }
 }
 
-fn defines_field(section: &Value, path: &[&str]) -> bool {
+/// The path of each field in the `lockfile` section, with the flat setting it
+/// groups. A scalar `perBranch` stands for `perBranch.enabled`.
+pub const LOCKFILE_FIELD_ALIASES: [(&[&str], &str); 7] = [
+    (&["dir"], "lockfileDir"),
+    (&["includeTarballUrl"], "lockfileIncludeTarballUrl"),
+    (&["excludeLinks"], "excludeLinksFromLockfile"),
+    (&["shared"], "sharedWorkspaceLockfile"),
+    (&["perBranch", "enabled"], "gitBranchLockfile"),
+    (&["perBranch", "merge"], "mergeGitBranchLockfiles"),
+    (&["perBranch", "mergeOn"], "mergeGitBranchLockfilesBranchPattern"),
+];
+
+fn defines_nested_field(section: &Value, path: &[&str], scalar_field: &str) -> bool {
     let mut value = section;
     for field in path {
         match value.get(field) {
             Some(nested) => value = nested,
-            // A scalar `fetch.retries` holds `max`, and a scalar
-            // `virtualStore` holds `type`.
             None => {
-                return matches!(*field, "max" | "type") && !value.is_mapping() && !value.is_null();
+                return *field == scalar_field && !value.is_mapping() && !value.is_null();
             }
         }
     }
@@ -397,26 +420,27 @@ fn parse_delegation(spec: &str, delegation: &Value) -> Result<Delegation, Includ
     }
 }
 
-pub(super) fn reject_forbidden_package_slots(
+fn reject_forbidden_package_slots(name: &str, slots: &[SettingSlot]) -> Result<(), IncludeError> {
+    for slot in slots {
+        reject_forbidden_package_slot(name, slot)?;
+    }
+    Ok(())
+}
+
+pub(super) fn reject_forbidden_package_slot(
     name: &str,
-    slots: &[SettingSlot],
+    slot: &SettingSlot,
 ) -> Result<(), IncludeError> {
-    let forbidden = slots
-        .iter()
-        .find_map(|slot| match slot {
-            SettingSlot::Setting(setting)
-                if SETTINGS_FORBIDDEN_TO_PACKAGES.contains(&setting.as_str()) =>
-            {
-                Some(setting)
-            }
-            _ => None,
-        });
-    match forbidden {
-        Some(setting) => Err(IncludeError::ForbiddenPackageSetting {
-            name: name.to_string(),
-            setting: setting.clone(),
-        }),
-        None => Ok(()),
+    match slot {
+        SettingSlot::Setting(setting)
+            if SETTINGS_FORBIDDEN_TO_PACKAGES.contains(&setting.as_str()) =>
+        {
+            Err(IncludeError::ForbiddenPackageSetting {
+                name: name.to_string(),
+                setting: setting.clone(),
+            })
+        }
+        _ => Ok(()),
     }
 }
 

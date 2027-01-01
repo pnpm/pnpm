@@ -45,6 +45,8 @@ fn pnpm_at(workspace: &Path) -> Command {
         .expect("find the pnpm binary")
         .with_current_dir(workspace)
         .without_ambient_pnpm_config()
+        .without_env("PRUNE_TEST_SHARED")
+        .without_env("PRUNE_TEST_CACHE_DIR")
 }
 
 fn write_manifest(workspace: &Path) {
@@ -238,6 +240,20 @@ fn store_prune_keeps_every_package_installed_by_copy_in_a_custom_modules_dir() {
 }
 
 #[test]
+fn store_prune_keeps_every_package_installed_by_copy_in_a_custom_modules_dir_with_grouped_lockfile_settings()
+ {
+    assert_prune_keeps_every_package_installed_by_copy(
+        |workspace| {
+            append_workspace_yaml(
+                workspace,
+                "modulesDir: pnpm_modules\nlockfile:\n  dir: lock\n  shared: false\n",
+            );
+        },
+        "lock/pnpm_modules/.pnpm/lock.yaml",
+    );
+}
+
+#[test]
 fn store_prune_keeps_every_package_of_a_project_with_its_own_lockfile_in_a_workspace_level_modules_dir()
  {
     assert_prune_keeps_every_package_installed_by_copy(
@@ -260,10 +276,99 @@ fn store_prune_keeps_every_package_of_a_project_with_its_own_lockfile_in_a_packa
     );
 }
 
+#[test]
+fn store_prune_keeps_every_package_of_a_project_with_its_own_lockfile_in_a_package_configs_modules_dir_with_grouped_lockfile_settings()
+ {
+    assert_prune_keeps_every_package_installed_by_copy(
+        |workspace| {
+            move_dependencies_to_a_project_with_lockfile_settings(
+                workspace,
+                "sharedWorkspaceLockfile: true\nlockfile:\n  shared: false\n",
+                "packageConfigs:\n  project:\n    modulesDir: project_modules\n",
+            );
+        },
+        "project/project_modules/.pnpm/lock.yaml",
+    );
+}
+
+#[test]
+#[expect(
+    clippy::literal_string_with_formatting_args,
+    reason = "`${VAR:-false}` is a workspace YAML placeholder"
+)]
+fn store_prune_keeps_every_package_of_a_project_with_its_own_lockfile_in_a_package_configs_modules_dir_with_placeholder_lockfile_settings()
+ {
+    assert_prune_keeps_every_package_installed_by_copy(
+        |workspace| {
+            move_dependencies_to_a_project_with_lockfile_settings(
+                workspace,
+                "sharedWorkspaceLockfile: true\nlockfile:\n  shared: ${PRUNE_TEST_SHARED:-false}\n",
+                "packageConfigs:\n  project:\n    modulesDir: project_modules\n",
+            );
+        },
+        "project/project_modules/.pnpm/lock.yaml",
+    );
+}
+
+#[test]
+fn store_prune_ignores_unrelated_unresolved_placeholders() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry {
+        mock_instance: ref _mock_instance,
+        ref store_dir,
+        ..
+    } = npmrc_info;
+    write_manifest(&workspace);
+    let yaml_path = workspace.join("pnpm-workspace.yaml");
+    let yaml = fs::read_to_string(&yaml_path).expect("read workspace yaml");
+    let yaml = yaml
+        .lines()
+        .map(|line| {
+            if line.trim_start().starts_with("cacheDir:") {
+                "cacheDir: ${PRUNE_TEST_CACHE_DIR}"
+            } else {
+                line
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    fs::write(&yaml_path, format!("{yaml}\npackageImportMethod: copy\n"))
+        .expect("write workspace yaml");
+    pnpm_at(&workspace)
+        .with_env("PRUNE_TEST_CACHE_DIR", workspace.join("cache"))
+        .with_args(["install", "--reporter=silent"])
+        .assert()
+        .success();
+    let store_dir = StoreDir::new(store_dir);
+    let keys_before = sorted_index_keys(&store_dir);
+    let blob_paths = blob_paths_of_rows(&store_dir, &keys_before);
+
+    prune_outside_the_workspace(root.path(), &npmrc_info);
+
+    assert_eq!(sorted_index_keys(&store_dir), keys_before);
+    let missing: Vec<_> = blob_paths
+        .iter()
+        .filter(|path| !path.exists())
+        .collect();
+    assert_eq!(missing, Vec::<&PathBuf>::new(), "store prune removed files the project uses");
+}
+
 /// A workspace that shares one lockfile ignores `packageConfigs`, so the
 /// prune does not read the project's manifest.
 #[test]
 fn store_prune_ignores_package_configs_and_the_manifest_in_a_workspace_with_a_shared_lockfile() {
+    assert_prune_ignores_package_configs_and_the_manifest("");
+}
+
+#[test]
+fn store_prune_ignores_package_configs_when_grouped_lockfile_dir_forces_a_shared_lockfile() {
+    assert_prune_ignores_package_configs_and_the_manifest(
+        "sharedWorkspaceLockfile: false\nlockfile:\n  dir: lock\n",
+    );
+}
+
+fn assert_prune_ignores_package_configs_and_the_manifest(lockfile_settings: &str) {
     let CommandTempCwd {
         root: _root, workspace, npmrc_info, ..
     } = CommandTempCwd::init().add_mocked_registry();
@@ -275,7 +380,9 @@ fn store_prune_ignores_package_configs_and_the_manifest_in_a_workspace_with_a_sh
     write_manifest(&workspace);
     append_workspace_yaml(
         &workspace,
-        "packageImportMethod: copy\npackageConfigs:\n  project:\n    modulesDir: project_modules\n",
+        &format!(
+            "packageImportMethod: copy\npackageConfigs:\n  project:\n    modulesDir: project_modules\n{lockfile_settings}",
+        ),
     );
     pnpm_at(&workspace)
         .with_args(["install", "--reporter=silent"])
@@ -293,6 +400,18 @@ fn store_prune_ignores_package_configs_and_the_manifest_in_a_workspace_with_a_sh
 }
 
 fn move_dependencies_to_a_project_with_its_own_lockfile(workspace: &Path, workspace_yaml: &str) {
+    move_dependencies_to_a_project_with_lockfile_settings(
+        workspace,
+        "sharedWorkspaceLockfile: false\n",
+        workspace_yaml,
+    );
+}
+
+fn move_dependencies_to_a_project_with_lockfile_settings(
+    workspace: &Path,
+    lockfile_settings: &str,
+    workspace_yaml: &str,
+) {
     let manifest = fs::read_to_string(workspace.join("package.json")).expect("read package.json");
     fs::create_dir(workspace.join("project")).expect("create the project directory");
     fs::write(
@@ -304,7 +423,7 @@ fn move_dependencies_to_a_project_with_its_own_lockfile(workspace: &Path, worksp
     append_workspace_yaml(
         workspace,
         &format!(
-            "packages: [project]\nsharedWorkspaceLockfile: false\nmodulesDir: pnpm_modules\n{workspace_yaml}",
+            "packages: [project]\n{lockfile_settings}modulesDir: pnpm_modules\n{workspace_yaml}",
         ),
     );
 }

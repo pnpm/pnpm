@@ -954,3 +954,45 @@ fn fetch_hook_null_section_keeps_flat_values_from_the_same_hook() {
     });
     assert_eq!(delta, expected);
 }
+
+#[test]
+fn lockfile_hook_delta_expands_new_fields_before_command_line_filtering() {
+    let mut delta = serde_json::json!({
+        "lockfile": {
+            "dir": "config/lock",
+            "includeResolutionSettings": true,
+            "perBranch": {"merge": true}
+        },
+        "lockfileDir": "other"
+    });
+    WorkspaceSettings::expand_grouped_settings_delta(&mut delta).unwrap();
+    assert_eq!(delta["lockfileDir"], "config/lock");
+    assert_eq!(delta["mergeGitBranchLockfiles"], true);
+    assert_eq!(delta["lockfile"]["includeResolutionSettings"], true);
+}
+
+#[test]
+fn lockfile_hook_new_fields_keep_the_section_enabled() {
+    let mut delta = serde_json::json!({"lockfile": {"dir": "config/lock"}});
+    WorkspaceSettings::expand_grouped_settings_delta(&mut delta).unwrap();
+    assert_eq!(delta, serde_json::json!({"lockfile": true, "lockfileDir": "config/lock"}));
+}
+
+#[test]
+fn lockfile_hook_null_section_resets_new_flat_fields() {
+    let mut delta = serde_json::json!({"lockfile": null, "lockfileDir": "config/lock"});
+    WorkspaceSettings::expand_grouped_settings_delta(&mut delta).unwrap();
+    assert_eq!(
+        delta,
+        serde_json::json!({
+            "lockfile": null,
+            "lockfileDir": "config/lock",
+            "lockfileIncludeTarballUrl": null,
+            "excludeLinksFromLockfile": null,
+            "sharedWorkspaceLockfile": null,
+            "gitBranchLockfile": null,
+            "mergeGitBranchLockfiles": null,
+            "mergeGitBranchLockfilesBranchPattern": null,
+        }),
+    );
+}
