@@ -19,6 +19,7 @@ pub(super) use walk_context::{
     index_peer_provider_children,
 };
 
+pub(super) use bad_peers::BadPeerSummary;
 pub(super) use cut_providers::CutProviders;
 pub(super) use cut_targets::CycleTable;
 
@@ -37,6 +38,7 @@ use walk_context::{
 mod missing_names;
 use missing_names::external_peers_to_report;
 
+mod bad_peers;
 mod peer_issues;
 
 mod peer_providers;
@@ -113,9 +115,11 @@ pub(super) struct Walker<'tree> {
     pub(super) providers: PeerWalkProviders,
 }
 
+#[derive(Default)]
 pub(super) struct PeerWalkOutput {
     pub(super) graph: DependenciesGraph,
     pub(super) issues: PeerDependencyIssues,
+    pub(super) reported_bad_peers: HashSet<NodeId>,
     pub(super) missing_ancestor_pkg_ids: HashMap<String, Vec<SharedChain<Arc<str>>>>,
     /// Graph edges whose target `NodeId` had no `DepPath` yet at the
     /// time we built the parent's `graph_children` map, typically
@@ -240,15 +244,7 @@ impl<'tree> Walker<'tree> {
             opts,
             comparable_peer_ranges: HashMap::default(),
             caches,
-            output: PeerWalkOutput {
-                graph: DependenciesGraph::default(),
-                issues: PeerDependencyIssues::default(),
-                missing_ancestor_pkg_ids: HashMap::default(),
-                pending_peer_edges: Vec::new(),
-                pending_peer_edge_keys: HashSet::default(),
-                node_records: HashMap::default(),
-                next_record_order: 0,
-            },
+            output: PeerWalkOutput::default(),
             nodes: PeerWalkNodes {
                 external_peers: HashMap::default(),
                 cache_owners: HashMap::default(),
@@ -382,6 +378,14 @@ impl Walker<'_> {
 
     pub(super) fn resolve_importer_dep(&mut self, dep: &DirectDep, walk: &NodeWalkContext<'_>) {
         let output = self.resolve_node(&dep.node_id, walk);
+        if let Some(bad) = output.bad_peers {
+            bad.report(
+                walk.chain_names,
+                &mut self.output.issues,
+                &mut self.output.reported_bad_peers,
+                &mut |_, _| true,
+            );
+        }
         for (peer_alias, peer_node_id) in output.auto_install_resolved_peers {
             self.providers.resolved_peer_providers_by_alias.insert(peer_alias, peer_node_id);
         }
@@ -505,6 +509,7 @@ impl SettledPeers {
             missing_peers: self.all_missing,
             subtree_missing_by_pkg: self.subtree_missing_by_pkg,
             subtree_dep_paths: None,
+            bad_peers: self.bad_peers,
         }
     }
 }

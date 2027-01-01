@@ -5,6 +5,7 @@ use super::super::{
     ResolvePeersOptions,
     WorkspacePeerSettings,
     WorkspaceResolvePeersResult,
+    resolve_peers_workspace,
     test_support::{
         add_lazy_direct_dep,
         child_edge,
@@ -432,4 +433,81 @@ fn reports_a_bad_locked_peer_below_a_cut_edge() {
     let issues = &result.peer_dependency_issues_by_importer;
     assert_eq!(issues["0"].bad["peer"][0].found_version, "1.0.0");
     assert!(!issues.contains_key("1"), "{issues:#?}");
+}
+
+#[test]
+fn reports_a_shared_peer_mismatch_in_each_project() {
+    let deps = &[("consumer", "consumer@1.0.0"), ("peer", "peer@1.0.0")];
+    let result = resolve_projects(
+        &[deps, deps, &[("consumer", "consumer@1.0.0"), ("peer", "peer@2.0.0")]],
+        &[("consumer", &[("peer", "^2", false)], &[])],
+        PeerDependentsDedupe::On,
+    );
+    let issues = &result.peer_dependency_issues_by_importer;
+    assert_eq!(issues.len(), 2, "{issues:#?}");
+    for project in ["0", "1"] {
+        let bad = &issues[project].bad["peer"];
+        assert_eq!(bad.len(), 1);
+        assert_eq!(bad[0].found_version, "1.0.0");
+    }
+}
+
+#[test]
+fn reports_a_nested_peer_mismatch_under_the_reusing_parent() {
+    for children in [
+        &[("consumer", "consumer@1.0.0")][..],
+        &[("consumer", "consumer@1.0.0"), ("peer", "peer@1.0.0")],
+    ] {
+        let result = resolve_projects(
+            &[
+                &[("left", "left@1.0.0"), ("peer", "peer@1.0.0")],
+                &[("right", "right@1.0.0"), ("peer", "peer@1.0.0")],
+            ],
+            &[
+                ("left", &[], &[("shared", "shared@1.0.0")]),
+                ("right", &[], &[("shared", "shared@1.0.0")]),
+                ("shared", &[], children),
+                ("consumer", &[("peer", "^2", true)], &[]),
+            ],
+            PeerDependentsDedupe::On,
+        );
+        let issues = &result.peer_dependency_issues_by_importer;
+        assert_eq!(issues.len(), 2, "{issues:#?}");
+        for (project, parent) in [("0", "left"), ("1", "right")] {
+            let bad = &issues[project].bad["peer"];
+            assert_eq!(bad.len(), 1);
+            assert_eq!(
+                bad[0].parents
+                    .to_refs()
+                    .iter()
+                    .map(|pkg| pkg.name.as_str())
+                    .collect::<Vec<_>>(),
+                [parent, "shared", "consumer"],
+            );
+        }
+    }
+}
+
+#[test]
+fn a_shared_mismatch_is_reported_once_per_project_across_multiple_paths() {
+    let deps = &[("left", "left@1.0.0"), ("right", "right@1.0.0"), ("peer", "peer@1.0.0")];
+    let (mut tree, importers) = build_projects(
+        &[deps, deps],
+        &[
+            ("left", &[], &[("consumer", "consumer@1.0.0")]),
+            ("right", &[], &[("consumer", "consumer@1.0.0")]),
+            ("consumer", &[("peer", "^2", false)], &[]),
+        ],
+    );
+    let result = resolve_peers_workspace(
+        &mut tree,
+        &importers,
+        std::path::Path::new("/repo"),
+        WorkspacePeerSettings::default(),
+        ResolvePeersOptions::default(),
+    );
+    let issues = &result.peer_dependency_issues_by_importer;
+    for project in ["0", "1"] {
+        assert_eq!(issues[project].bad["peer"].len(), 1, "{issues:#?}");
+    }
 }

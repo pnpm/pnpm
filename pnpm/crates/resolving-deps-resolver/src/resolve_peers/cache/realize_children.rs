@@ -42,10 +42,10 @@ impl Walker<'_> {
         if !super::reuse_peer_subtrees(&self.opts) {
             return DeferredChildResolution::Materialize(Arc::clone(pkg_id));
         }
-        if let Some(dep_path) = self.caches.pure_pkgs.get(&**pkg_id)
+        if let Some(subtree) = self.caches.pure_pkgs.get(&**pkg_id)
             && self.tree.packages[&**pkg_id].peer_set.taken().is_empty()
         {
-            return DeferredChildResolution::Pure(dep_path.clone());
+            return DeferredChildResolution::Pure(subtree.dep_path.clone());
         }
         if let Some(cached) = self
             .find_fast_hit_for_lazy(parent_refs, pkg_id)

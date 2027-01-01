@@ -2,23 +2,29 @@
 //! have them.
 
 use super::{
+    BadPeerSummary,
     NodeOutput,
     NodeWalkContext,
     Walker,
 };
 use crate::{
     dependencies_graph::{
+        MissingPeer,
         ParentChain,
         PeerDependencyIssues,
     },
     node_id::NodeId,
     resolve_peers::context::SharedChain,
 };
-use rustc_hash::FxHashMap as HashMap;
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
+};
 use std::sync::Arc;
 
 pub(super) struct CutTargetIssues {
-    issues: PeerDependencyIssues,
+    missing: HashMap<String, Vec<MissingPeer>>,
+    bad: Option<Arc<BadPeerSummary>>,
     /// How many packages above the target the parent chains start with.
     ancestor_count: usize,
 }
@@ -30,25 +36,28 @@ impl CutTargetIssues {
         &self,
         ancestors: &SharedChain<Arc<str>>,
         is_included: impl Fn(&str) -> bool,
+        mut unreported: impl FnMut(&NodeId, &str) -> bool,
     ) -> PeerDependencyIssues {
-        let mut issues = PeerDependencyIssues {
-            missing: included_issues(&self.issues.missing, &is_included),
-            bad: included_issues(&self.issues.bad, &is_included),
-        };
-        let missing = issues.missing
-            .values_mut()
-            .flatten()
-            .map(|issue| &mut issue.parents);
-        let bad = issues.bad
-            .values_mut()
-            .flatten()
-            .map(|issue| &mut issue.parents);
-        for ParentChain(chain) in missing.chain(bad) {
-            *chain = chain
-                .to_root_vec()
-                .into_iter()
-                .skip(self.ancestor_count)
-                .fold(ancestors.clone(), |rebased, name| rebased.pushed(name));
+        let mut issues = PeerDependencyIssues::default();
+        for (name, missing) in &self.missing {
+            if !is_included(name) {
+                continue;
+            }
+            let mut missing = missing.clone();
+            for issue in &mut missing {
+                let ParentChain(chain) = &mut issue.parents;
+                *chain = chain
+                    .to_root_vec()
+                    .into_iter()
+                    .skip(self.ancestor_count)
+                    .fold(ancestors.clone(), |rebased, name| rebased.pushed(name));
+            }
+            issues.missing.insert(name.clone(), missing);
+        }
+        if let Some(bad) = &self.bad {
+            bad.report(ancestors, &mut issues, &mut HashSet::default(), &mut |owner, name| {
+                is_included(name) && unreported(owner, name)
+            });
         }
         issues
     }
@@ -63,14 +72,15 @@ impl Walker<'_> {
         node_id: &NodeId,
         walk: &NodeWalkContext<'_>,
     ) -> NodeOutput {
-        let importer_issues = std::mem::take(&mut self.output.issues);
+        let importer_missing = std::mem::take(&mut self.output.issues.missing);
         let output = self.resolve_node(node_id, walk);
-        let issues = std::mem::replace(&mut self.output.issues, importer_issues);
-        if !issues.missing.is_empty() || !issues.bad.is_empty() {
+        let missing = std::mem::replace(&mut self.output.issues.missing, importer_missing);
+        let bad = output.bad_peers.clone();
+        if !missing.is_empty() || bad.is_some() {
             let ancestor_count = walk.chain_names.iter().count();
             self.traversal.cut_targets.issues.insert(
                 node_id.clone(),
-                CutTargetIssues { issues, ancestor_count },
+                CutTargetIssues { missing, bad, ancestor_count },
             );
         }
         output
@@ -80,9 +90,15 @@ impl Walker<'_> {
     /// walked, whichever importer's walk resolved them.
     pub(in super::super) fn publish_cut_only_issues(&mut self) {
         let planned = std::mem::take(&mut self.traversal.cut_targets.planned);
+        // The provider filter can include different peers of one node at different targets.
+        let mut reported = HashSet::default();
         for target in &planned.targets {
             let ancestors = planned.ancestors_of(target);
-            let PeerDependencyIssues { missing, bad } = self.cut_only_issues(target, &ancestors);
+            let PeerDependencyIssues { missing, bad } =
+                self.cut_only_issues(target, &ancestors, |owner, name| {
+                    !self.output.reported_bad_peers.contains(owner)
+                        && reported.insert((owner.clone(), name.to_string()))
+                });
             for (peer_name, missing) in missing {
                 self.output.issues.missing
                     .entry(peer_name)
@@ -98,10 +114,13 @@ impl Walker<'_> {
         }
     }
 
-    /// The issues of `target` below `ancestors`. An occurrence that reuses a
-    /// cached subtree lacks the mismatches in it, so this collects them from
-    /// every occurrence that sees the same provider for the peer.
-    fn cut_only_issues(&self, target: &Arc<str>, ancestors: &[&Arc<str>]) -> PeerDependencyIssues {
+    /// The issues of `target` below `ancestors` from occurrences that share the peer's provider.
+    fn cut_only_issues(
+        &self,
+        target: &Arc<str>,
+        ancestors: &[&Arc<str>],
+        mut unreported: impl FnMut(&NodeId, &str) -> bool,
+    ) -> PeerDependencyIssues {
         let chain = ancestors
             .iter()
             .fold(SharedChain::default(), |chain, pkg_id| {
@@ -119,23 +138,13 @@ impl Walker<'_> {
                             provider.as_ref() == state.providers.provider_at(target, peer_name)
                         })
             };
-            let PeerDependencyIssues { missing, bad } = issues.below(&chain, is_shared);
+            let PeerDependencyIssues { missing, bad } =
+                issues.below(&chain, is_shared, &mut unreported);
             extend_issues(&mut found.missing, missing);
             extend_issues(&mut found.bad, bad);
         }
         found
     }
-}
-
-fn included_issues<Issue: Clone>(
-    issues_by_peer: &HashMap<String, Vec<Issue>>,
-    is_included: impl Fn(&str) -> bool,
-) -> HashMap<String, Vec<Issue>> {
-    issues_by_peer
-        .iter()
-        .filter(|(peer_name, _)| is_included(peer_name))
-        .map(|(peer_name, issues)| (peer_name.clone(), issues.clone()))
-        .collect()
 }
 
 fn extend_issues<Issue: PartialEq>(

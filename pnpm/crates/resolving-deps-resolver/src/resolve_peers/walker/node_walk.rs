@@ -1,4 +1,5 @@
 use super::{
+    BadPeerSummary,
     NodeOutput,
     NodeWalkContext,
     PeerWalkMode,
@@ -22,6 +23,7 @@ use crate::{
     resolve_peers::{
         cache::{
             CacheHitContext,
+            CachedSubtree,
             PeersCacheItem,
             UndoRealize,
             merge_realize_undo,
@@ -271,7 +273,12 @@ impl Walker<'_> {
         );
         SettledPeers {
             parent_refs: Arc::clone(child_parent_refs),
-            is_pure: peers.all_resolved.is_empty() && peers.all_missing.is_empty(),
+            bad_peers: BadPeerSummary::for_node(
+                node_id,
+                &entry.pkg_name,
+                peers.bad,
+                std::mem::take(&mut walked.outputs.bad_peers),
+            ),
             dep_path: peers.dep_path,
             own_resolved: peers.own_resolved,
             all_resolved: Arc::new(peers.all_resolved),
@@ -325,7 +332,7 @@ impl Walker<'_> {
                     resolved: &settled.all_resolved,
                     missing: &settled.all_missing,
                     own_resolved: &settled.own_resolved,
-                    is_pure: settled.is_pure,
+                    is_pure: settled.is_pure(),
                 },
             }),
             PeerWalkMode::Discovery => {}
@@ -396,7 +403,8 @@ impl Walker<'_> {
     }
 
     fn enter_context_free_node(&mut self, node_id: &NodeId) -> Option<NodeOutput> {
-        let (tree_node_depth, dep_path) = self.context_free_dep_path(node_id)?;
+        let (tree_node_depth, CachedSubtree { dep_path, bad_peers }) =
+            self.context_free_subtree(node_id)?;
         self.remember_resolved_node(node_id, &dep_path);
         if let Some(node) = self.output.graph.get_mut(&dep_path)
             && node.depth > tree_node_depth
@@ -404,6 +412,7 @@ impl Walker<'_> {
             node.depth = tree_node_depth;
         }
         let mut output = self.peerless_output(dep_path);
+        output.bad_peers = bad_peers;
         if !self.traversal.snapshot_budget.is_stopped() && tree_node_depth != -1 {
             output.subtree_dep_paths = self.traversal.snapshot_budget
                 .replay_cached_subtree_for_mode(self.traversal.mode, &output.dep_path);
@@ -419,30 +428,33 @@ impl Walker<'_> {
     /// missing peers on a previous walk, AND this package itself declares no
     /// `peerDependencies`, the depPath is the bare `pkgIdWithPatchHash` and
     /// the recursion can be skipped entirely.
-    pub(super) fn context_free_dep_path(&self, node_id: &NodeId) -> Option<(i32, DepPath)> {
+    fn context_free_subtree(&self, node_id: &NodeId) -> Option<(i32, CachedSubtree)> {
         let tree_node = self.tree.dependencies_tree.get(node_id)?;
         if self.traversal.snapshot_budget.is_stopped() || tree_node.depth == -1 {
             return Some((
                 tree_node.depth,
-                DepPath::from(Arc::<str>::clone(&tree_node.resolved_package_id)),
+                CachedSubtree {
+                    dep_path: DepPath::from(Arc::<str>::clone(&tree_node.resolved_package_id)),
+                    bad_peers: None,
+                },
             ));
         }
         if !super::super::cache::reuse_peer_subtrees(&self.opts) {
             return None;
         }
-        let dep_path = self.caches.pure_pkgs.get(&*tree_node.resolved_package_id)?;
+        let subtree = self.caches.pure_pkgs.get(&*tree_node.resolved_package_id)?;
         let own_peers_bind =
             !self.tree.packages[&tree_node.resolved_package_id].peer_set.taken().is_empty();
         let final_graph_lacks_shallower_node = match self.traversal.mode {
             PeerWalkMode::Final => self.output.graph
-                .get(dep_path)
+                .get(&subtree.dep_path)
                 .is_none_or(|graph_node| graph_node.depth > tree_node.depth),
             PeerWalkMode::Discovery => false,
         };
         if own_peers_bind || final_graph_lacks_shallower_node {
             return None;
         }
-        Some((tree_node.depth, dep_path.clone()))
+        Some((tree_node.depth, subtree.clone()))
     }
 
     /// A node output that contributes nothing to its ancestors' peer
@@ -455,6 +467,7 @@ impl Walker<'_> {
             missing_peers: Arc::clone(&self.nodes.empty_missing_peers),
             subtree_missing_by_pkg: None,
             subtree_dep_paths: None,
+            bad_peers: None,
         }
     }
 

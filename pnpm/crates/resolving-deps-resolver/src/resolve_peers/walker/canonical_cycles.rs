@@ -103,10 +103,6 @@ impl Walker<'_> {
     /// Walk every queued canonical back-edge target where the cut edge to it
     /// is, or at importer-root context when no walked node led to it. Targets
     /// realized during these walks queue more, so the drain loops until quiet.
-    ///
-    /// A cut-only target goes first. A walk that reuses a cached subtree
-    /// does not report its mismatched peers again, so the walk whose issues
-    /// count has to come before the others.
     pub(in super::super) fn drain_pending_canonical_nodes(
         &mut self,
         importer_parents: &Arc<ParentRefs>,

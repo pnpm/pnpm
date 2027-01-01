@@ -38,6 +38,7 @@ fn materialized_nodes_referenced_by_peer_outputs_are_retained() {
         missing_peers: Arc::new(HashMap::default()),
         subtree_missing_by_pkg: None,
         subtree_dep_paths: None,
+        bad_peers: None,
     };
 
     assert!(should_retain_materialized_node(&HashSet::default(), &output, &referenced));
@@ -235,7 +236,10 @@ fn cache_item_of_consumer(
     };
     super::PeersCacheItem {
         owner_node_id: NodeId::next(),
-        dep_path: DepPath::from("consumer@1.0.0"),
+        subtree: super::CachedSubtree {
+            dep_path: DepPath::from("consumer@1.0.0"),
+            bad_peers: None,
+        },
         restricted_providers: walker.restricted_providers(recorded_under, std::iter::once(&plugin)),
         resolved_peers: Arc::new(resolved),
         missing_peers: Arc::new(missing),

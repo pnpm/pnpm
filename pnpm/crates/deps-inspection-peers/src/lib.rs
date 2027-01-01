@@ -31,7 +31,6 @@ use std::{
     collections::{
         BTreeMap,
         HashMap,
-        HashSet,
     },
     path::{
         Path,
@@ -58,7 +57,7 @@ pub struct ParentPkg {
     pub version: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Default, Clone, Serialize)]
 pub struct PeerIssues {
     pub bad: BTreeMap<String, Vec<BadPeerIssue>>,
     pub missing: BTreeMap<String, Vec<MissingPeerIssue>>,
@@ -236,10 +235,7 @@ fn check_peer_dependencies_with_context(
     let snapshots = context.lockfile.snapshots.as_ref().unwrap_or(&empty_snapshots);
 
     let mut result: IssuesByProjects = BTreeMap::new();
-    // Shared across importers so each package is evaluated once, matching
-    // pnpm's lockfile walker, which threads one `walked` set through every
-    // importer's step.
-    let mut visited_packages = HashSet::new();
+    let mut reports = SnapshotReports::default();
     let mut linked_packages = LinkedPackages::new(
         context.roots,
         context.project_manifests,
@@ -248,25 +244,12 @@ fn check_peer_dependencies_with_context(
     );
 
     for importer_id in importer_ids {
-        let mut issues = PeerIssues {
-            bad: BTreeMap::new(),
-            missing: BTreeMap::new(),
-            conflicts: Vec::new(),
-            intersections: BTreeMap::new(),
-        };
-
+        let mut issues = PeerIssues::default();
         let initial_keys =
             collect_initial_keys(context, &mut linked_packages, importer_id, &mut issues)?;
 
-        walk_snapshot(
-            initial_keys,
-            snapshots,
-            packages,
-            context.roots,
-            context.catalogs,
-            &mut visited_packages,
-            &mut issues,
-        );
+        reports.check(initial_keys.clone(), snapshots, packages, context.roots, context.catalogs);
+        reports.report(&initial_keys, &mut issues);
 
         let merged = merge_missing_peers(&issues.missing);
         issues.conflicts = merged.conflicts;
@@ -411,7 +394,7 @@ impl LinkedDependency<'_> {
 
 mod snapshot;
 mod undeclared;
-use snapshot::walk_snapshot;
+use snapshot::SnapshotReports;
 
 #[cfg(test)]
 mod tests;

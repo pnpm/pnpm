@@ -1,6 +1,6 @@
 use super::{
-    MissingPeerInfo,
     Walker,
+    peer_issues::OwnPeers,
     walk_context::{
         NodePeers,
         NodePeersContext,
@@ -42,20 +42,13 @@ impl Walker<'_> {
         node_id: &NodeId,
         context: NodePeersContext<'_>,
     ) -> NodePeers {
-        let mut own_resolved: HashMap<String, NodeId> = HashMap::default();
-        let mut own_missing: HashMap<String, MissingPeerInfo> = HashMap::default();
+        let mut own = OwnPeers::default();
         for (peer_name, peer_dep) in context.pkg.peer_set.taken() {
-            self.resolve_one_peer(
-                peer_name,
-                peer_dep,
-                &context,
-                &mut own_resolved,
-                &mut own_missing,
-            );
+            self.resolve_one_peer(peer_name, peer_dep, &context, &mut own);
         }
 
         let mut all_resolved = context.external_from_children;
-        for (peer_alias, peer_node_id) in &own_resolved {
+        for (peer_alias, peer_node_id) in &own.resolved {
             all_resolved.insert(peer_alias.clone(), peer_node_id.clone());
         }
         if all_resolved
@@ -67,12 +60,12 @@ impl Walker<'_> {
         }
 
         let mut all_missing = context.missing_from_children.clone();
-        for (peer_alias, info) in &own_missing {
+        for (peer_alias, info) in &own.missing {
             super::walk_context::merge_missing_peer_info(&mut all_missing, peer_alias, info);
         }
 
         let dep_path = self.peer_dep_path(node_id, &context.pkg.id, &all_resolved);
-        NodePeers { own_resolved, all_resolved, all_missing, dep_path }
+        NodePeers { bad: own.bad, own_resolved: own.resolved, all_resolved, all_missing, dep_path }
     }
 
     /// Empty resolved peers ⇒ pure node: depPath = `pkgIdWithPatchHash`.

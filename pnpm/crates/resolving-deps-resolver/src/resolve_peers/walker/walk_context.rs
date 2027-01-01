@@ -1,9 +1,11 @@
 use super::{
+    BadPeerSummary,
     DepPathRecording,
     SubtreePaths,
     Walker,
 };
 use crate::{
+    dependencies_graph::PeerDependencyIssue,
     node_id::NodeId,
     resolve_peers::{
         cache::{
@@ -49,6 +51,7 @@ pub(in super::super) struct NodeOutput {
     /// slice, propagated bottom-up so discovery can aggregate it from
     /// the importer's direct deps alone.
     pub(in super::super) subtree_missing_by_pkg: SubtreeMissingByPkg,
+    pub(in super::super) bad_peers: Option<Arc<BadPeerSummary>>,
     pub(in super::super) subtree_dep_paths: Option<Arc<SubtreePaths>>,
 }
 
@@ -82,6 +85,7 @@ pub(super) struct ChildOutputs {
     pub(super) auto_install_resolved_peers: HashMap<String, NodeId>,
     pub(super) missing_peers: HashMap<String, MissingPeerInfo>,
     pub(super) dep_paths: BTreeMap<String, DepPath>,
+    pub(super) bad_peers: Vec<Arc<BadPeerSummary>>,
     pub(super) missing_summaries: Vec<Arc<MissingSummary>>,
     pub(super) dep_path_subtrees: Vec<Arc<SubtreePaths>>,
 }
@@ -101,7 +105,9 @@ impl ChildOutputs {
             missing_peers,
             subtree_missing_by_pkg,
             subtree_dep_paths,
+            bad_peers,
         } = output;
+        self.bad_peers.extend(bad_peers);
         push_arc_unique(&mut self.missing_summaries, subtree_missing_by_pkg);
         push_arc_unique(&mut self.dep_path_subtrees, subtree_dep_paths);
         match dep_paths {
@@ -312,10 +318,14 @@ pub(super) struct SettledPeers {
     pub(super) all_missing: Arc<HashMap<String, MissingPeerInfo>>,
     pub(super) missing_from_children: Arc<HashMap<String, MissingPeerInfo>>,
     pub(super) subtree_missing_by_pkg: SubtreeMissingByPkg,
-    pub(super) is_pure: bool,
+    pub(super) bad_peers: Option<Arc<BadPeerSummary>>,
 }
 
 impl SettledPeers {
+    pub(super) fn is_pure(&self) -> bool {
+        self.all_resolved.is_empty() && self.all_missing.is_empty()
+    }
+
     pub(super) fn as_walk_result(&self) -> WalkResult<'_> {
         WalkResult {
             parent_refs: &self.parent_refs,
@@ -324,7 +334,8 @@ impl SettledPeers {
             all_missing_peers: &self.all_missing,
             missing_peers_of_children: &self.missing_from_children,
             subtree_missing_by_pkg: &self.subtree_missing_by_pkg,
-            is_pure: self.is_pure,
+            is_pure: self.is_pure(),
+            bad_peers: self.bad_peers.as_ref(),
         }
     }
 }
@@ -349,6 +360,7 @@ pub(super) struct WalkResult<'a> {
     pub(super) missing_peers_of_children: &'a Arc<HashMap<String, MissingPeerInfo>>,
     pub(super) subtree_missing_by_pkg: &'a Option<Arc<MissingSummary>>,
     pub(super) is_pure: bool,
+    pub(super) bad_peers: Option<&'a Arc<BadPeerSummary>>,
 }
 
 /// The [`ParentRefs`] view a node hands down to its descendants,
@@ -367,6 +379,7 @@ pub(super) struct ChildParentRefs {
 /// The peers of one node, as [`Walker::resolve_node_peers`] resolves
 /// them, and the depPath the combined set renders to.
 pub(super) struct NodePeers {
+    pub(super) bad: Vec<(String, PeerDependencyIssue)>,
     /// The node's own `peerDependencies`, resolved.
     pub(super) own_resolved: HashMap<String, NodeId>,
     /// The above folded with what the subtree resolved against

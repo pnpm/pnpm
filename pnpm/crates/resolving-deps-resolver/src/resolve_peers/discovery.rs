@@ -11,7 +11,10 @@ use crate::{
     resolve_peers::{
         HoistMissingScope,
         ResolvePeersOptions,
-        cache::PeerProviderChildren,
+        cache::{
+            CachedSubtree,
+            PeerProviderChildren,
+        },
         context::{
             ChainSuffixMemo,
             CurrentProviderSource,
@@ -168,7 +171,7 @@ impl PeerHoistDiscovery {
 #[derive(Debug, Default)]
 pub(crate) struct PeerDiscoveryCaches {
     pub(super) node_dep_paths: HashMap<NodeId, DepPath>,
-    pub(super) pure_pkgs: HashMap<Arc<str>, DepPath>,
+    pub(super) pure_pkgs: HashMap<Arc<str>, CachedSubtree>,
     pub(super) peers_cache: PeersCache,
     pub(super) parent_pkgs_of_node: HashMap<NodeId, Arc<HashMap<String, ParentPkgInfo>>>,
     pub(super) retained_peer_node_ids: HashSet<NodeId>,
