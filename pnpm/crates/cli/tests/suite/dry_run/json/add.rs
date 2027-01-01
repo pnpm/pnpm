@@ -210,23 +210,25 @@ fn an_empty_selection_reports_no_changes_or_the_requested_error() {
 fn changing_an_existing_specifier_redacts_the_old_url() {
     let project = CommandTempCwd::init().add_mocked_registry();
     let dir = &project.workspace;
-    write_manifest_value(
-        dir,
-        &json!({"dependencies":{"example":"https://user:secret@example.invalid/lib.tgz?secret#secret"}}),
-    );
-    let output = preview(dir, &["example@link:./fixture", "--reporter=ndjson"]);
-    assert_success(&output);
-    assert!(!String::from_utf8_lossy(&output.stdout).contains("secret"));
-    assert!(!String::from_utf8_lossy(&output.stderr).contains("secret"));
-    let changes = &document(&output)["manifests"]["package.json"][0];
-    assert_eq!(changes["path"], json!(["dependencies", "example"]));
-    assert_eq!(changes["to"], "link:./fixture");
-    assert!(
-        changes["from"]
-            .as_str()
-            .unwrap()
-            .ends_with("/lib.tgz"),
-    );
+    for old in [
+        "https://user:secret@example.invalid/lib.tgz?secret#secret",
+        "git+https://example.invalid/lib.tgz?token=secret#secret",
+    ] {
+        write_manifest_value(dir, &json!({"dependencies":{"example":old}}));
+        let output = preview(dir, &["example@link:./fixture", "--reporter=ndjson"]);
+        assert_success(&output);
+        assert!(!String::from_utf8_lossy(&output.stdout).contains("secret"));
+        assert!(!String::from_utf8_lossy(&output.stderr).contains("secret"));
+        let changes = &document(&output)["manifests"]["package.json"][0];
+        assert_eq!(changes["path"], json!(["dependencies", "example"]));
+        assert_eq!(changes["to"], "link:./fixture");
+        assert!(
+            changes["from"]
+                .as_str()
+                .unwrap()
+                .ends_with("/lib.tgz"),
+        );
+    }
 }
 
 #[test]
@@ -424,8 +426,56 @@ fn preview_keeps_project_local_metadata_and_archive_caches_clean() {
     {
         let output = preview(dir, &[selector, mode, "--store-dir=./store", "--cache-dir=./cache"]);
         assert_success(&output);
-        assert!(document(&output)["manifests"]["package.json"].is_array());
+        assert_eq!(
+            document(&output)["manifests"]["package.json"][0]["path"],
+            json!(["dependencies", "@pnpm.e2e/foo"])
+        );
+        assert!(!dir.join("store").exists());
+        assert!(!dir.join("cache").exists());
     }
+}
+
+#[test]
+fn verifying_an_installed_dependency_keeps_the_preview_cache_clean() {
+    let project = installed_project();
+    let dir = &project.workspace;
+    let output = preview(dir, &["example@link:./fixture", "--cache-dir=./cache"]);
+    assert_success(&output);
+    assert!(!dir.join("cache").exists());
+}
+
+#[test]
+fn catalog_pruning_redacts_url_keys() {
+    let fixture = WorkspaceFixture::new();
+    fixture.append_workspace_yaml("catalog:\n  unused: prune\n  entries:\n    'https://user:secret@example.invalid/archive?secret': 1.0.0\n");
+    fixture.project("first", "first", ManifestDeps::default());
+    let output = preview(&fixture.workspace, &["--filter", "first", FOO]);
+    assert_success(&output);
+    assert!(!String::from_utf8_lossy(&output.stdout).contains("secret"));
+    assert_eq!(
+        document(&output)["catalogs"],
+        json!({"default":{"https://example.invalid/archive":null}})
+    );
+}
+
+#[test]
+fn dedicated_projects_prune_after_the_last_reference_is_removed() {
+    let fixture = WorkspaceFixture::new();
+    fixture.append_workspace_yaml("sharedWorkspaceLockfile: false\ncatalog:\n  unused: prune\n  entries:\n    example: 1.0.0\n");
+    for name in ["first", "second"] {
+        fixture.project(
+            name,
+            name,
+            ManifestDeps { prod: &[("example", "catalog:")], ..Default::default() },
+        );
+    }
+    let dir = &fixture.workspace;
+    let one = preview(dir, &["--filter", "first", "example@link:./local"]);
+    assert_success(&one);
+    assert_eq!(document(&one)["catalogs"], json!({}));
+    let both = preview(dir, &["-r", "example@link:./local"]);
+    assert_success(&both);
+    assert_eq!(document(&both)["catalogs"], json!({"default":{"example":null}}));
 }
 
 #[test]

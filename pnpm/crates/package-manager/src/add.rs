@@ -1,4 +1,7 @@
-pub use preview::AddPreview;
+pub use preview::{
+    AddPreview,
+    AddPreviewCatalogs,
+};
 pub use range_style::SaveRangeStyle;
 pub(crate) use specifier::path_save_specifier;
 

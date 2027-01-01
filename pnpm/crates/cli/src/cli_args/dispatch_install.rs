@@ -130,7 +130,7 @@ pub(super) fn add<'a>(ctx: &RunCtx<'a>, mut args: AddArgs) -> miette::Result<Com
         update_notifier::settle(update_check);
         added?;
         if let Some(preview) = preview {
-            preview.print();
+            preview.print()?;
         }
         Ok(())
     }))

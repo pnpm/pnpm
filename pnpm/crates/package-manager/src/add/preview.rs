@@ -24,15 +24,33 @@ use crate::{
     selected_project_indices,
 };
 use pnpm_catalogs_types::Catalogs;
-use pnpm_package_manifest::DependencyGroup;
+use pnpm_package_manifest::{
+    DependencyGroup,
+    PackageManifest,
+};
 use pnpm_reporter::Reporter;
 use pnpm_resolving_npm_resolver::InMemoryPackageMetaCache;
+use std::{
+    collections::BTreeMap,
+    path::PathBuf,
+};
 
 #[derive(Default)]
 pub struct AddPreview {
     pub install: InstallPreviewDiff,
-    pub catalogs: Catalogs,
-    pub removed_catalog_entries: Vec<(String, String)>,
+    pub catalogs: AddPreviewCatalogs,
+}
+
+#[derive(Default, derive_more::Debug)]
+pub struct AddPreviewCatalogs {
+    pub updated: Catalogs,
+    #[debug(skip)]
+    pruning: Option<CatalogPruning>,
+}
+
+struct CatalogPruning {
+    workspace_dir: PathBuf,
+    manifests: BTreeMap<PathBuf, PackageManifest>,
 }
 
 impl<DependencyGroupList> Add<'_, DependencyGroupList>
@@ -43,7 +61,7 @@ where
     pub async fn preview<Reporter: self::Reporter + 'static>(
         self,
         mut selected: Option<SelectedProjects<'_>>,
-        prior_catalogs: Catalogs,
+        prior_catalogs: AddPreviewCatalogs,
     ) -> Result<AddPreview, AddError> {
         let (add, owned, manifest) = self.split();
         begin::<Reporter>(add, &owned);
@@ -53,13 +71,14 @@ where
         else {
             return Ok(result);
         };
-        result.removed_catalog_entries = catalog_removals(
-            add.config,
-            &workspace_dir,
-            &result.catalogs,
-            manifest,
-            selected.as_ref(),
-        )?;
+        if add.config.catalog_prune {
+            result.catalogs.record_projects(
+                add.config,
+                workspace_dir,
+                manifest,
+                selected.as_ref(),
+            )?;
+        }
         let (install, tools) = add_install(add, owned, manifest, seed);
         result.install = Box::pin(install.preview_with_tool_resolver::<Reporter>(
             selected.as_ref().map(SelectedProjects::selection),
@@ -102,58 +121,74 @@ impl AddPreview {
                 resolution,
             )
             .await?;
-            self.catalogs = prepared.updated_catalogs.clone();
+            self.catalogs.updated = prepared.updated_catalogs.clone();
             selected_add_seed(add, owned, manifest, (selected.projects, &indices), prepared)
         } else {
             let mut context = read_catalog_ctx(manifest, add.config)?;
-            merge_catalogs(&mut context.catalogs, &self.catalogs);
+            merge_catalogs(&mut context.catalogs, &self.catalogs.updated);
             let mut prepared =
                 prepare_single_manifest::<Reporter>(add, owned, manifest, resolution, context)
                     .await?;
-            merge_catalogs(&mut self.catalogs, &prepared.prepared.updated_catalogs);
-            prepared.prepared.updated_catalogs.clone_from(&self.catalogs);
+            merge_catalogs(&mut self.catalogs.updated, &prepared.prepared.updated_catalogs);
+            prepared.prepared.updated_catalogs.clone_from(&self.catalogs.updated);
             single_add_seed(add, owned, manifest, prepared)
         };
         Ok(Some(seed))
     }
 }
 
-fn catalog_removals(
-    config: &pnpm_config::Config,
-    workspace_dir: &std::path::Path,
-    catalogs: &Catalogs,
-    manifest: &pnpm_package_manifest::PackageManifest,
-    selected: Option<&SelectedProjects<'_>>,
-) -> Result<Vec<(String, String)>, AddError> {
-    if !config.catalog_prune {
-        return Ok(Vec::new());
+impl AddPreviewCatalogs {
+    fn record_projects(
+        &mut self,
+        config: &pnpm_config::Config,
+        workspace_dir: PathBuf,
+        manifest: &PackageManifest,
+        selected: Option<&SelectedProjects<'_>>,
+    ) -> Result<(), AddError> {
+        if let Some(selected) = selected {
+            let manifests = selected.projects
+                .iter()
+                .map(|project| (project.manifest.path().to_owned(), project.manifest.clone()))
+                .collect();
+            self.pruning = Some(CatalogPruning { workspace_dir, manifests });
+            return Ok(());
+        }
+        let pruning = match &mut self.pruning {
+            Some(pruning) => pruning,
+            None => {
+                let projects = crate::catalog_cleanup::load_cleanup_projects(
+                    &workspace_dir,
+                    config.managed_directories(),
+                )
+                .map_err(AddError::WriteWorkspaceManifest)?;
+                let manifests = projects
+                    .into_iter()
+                    .map(|project| (project.manifest.path().to_owned(), project.manifest))
+                    .collect();
+                self.pruning.insert(CatalogPruning { workspace_dir, manifests })
+            }
+        };
+        pruning.manifests.insert(manifest.path().to_owned(), manifest.clone());
+        Ok(())
     }
-    let projects;
-    let all_projects = if let Some(selected) = selected {
-        selected.projects
-            .iter()
-            .map(|project| &project.manifest)
-            .collect()
-    } else {
-        projects = crate::catalog_cleanup::load_cleanup_projects(
-            workspace_dir,
-            config.managed_directories(),
-        )
-        .map_err(AddError::WriteWorkspaceManifest)?;
-        crate::catalog_cleanup::manifest_refs_with_current(&projects, manifest)
-    };
-    pnpm_workspace_manifest_writer::preview_catalog_removals(
-        workspace_dir,
-        &pnpm_workspace_manifest_writer::UpdateWorkspaceManifestOptions {
-            updated_catalogs: Some(catalogs),
-            catalog_prune: true,
-            catalog_references: pnpm_workspace_manifest_writer::CatalogReferenceSources {
-                all_projects: &all_projects,
-                kept_catalogs: None,
+
+    /// Dedicated lockfiles resolve separately. Prune once all proposed manifests are known.
+    pub fn removals(&self) -> Result<Vec<(String, String)>, AddError> {
+        let Some(pruning) = &self.pruning else { return Ok(Vec::new()) };
+        let all_projects = pruning.manifests.values().collect::<Vec<_>>();
+        pnpm_workspace_manifest_writer::preview_catalog_removals(
+            &pruning.workspace_dir,
+            &pnpm_workspace_manifest_writer::UpdateWorkspaceManifestOptions {
+                updated_catalogs: Some(&self.updated),
+                catalog_prune: true,
+                catalog_references: pnpm_workspace_manifest_writer::CatalogReferenceSources {
+                    all_projects: &all_projects,
+                    kept_catalogs: None,
+                },
+                ..Default::default()
             },
-            ..Default::default()
-        },
-    )
-    .map_err(crate::catalog_cleanup::WriteWorkspaceCatalogsError::Write)
-    .map_err(AddError::WriteWorkspaceManifest)
+        )
+        .map_err(crate::catalog_cleanup::WriteWorkspaceCatalogsError::Write)
+        .map_err(AddError::WriteWorkspaceManifest)
+    }
 }

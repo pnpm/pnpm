@@ -444,7 +444,7 @@ pub(crate) fn load_cleanup_projects(
 
 /// `projects` with `current` standing in for its on-disk manifest, and
 /// appended when discovery did not surface its project at all.
-pub(crate) fn manifest_refs_with_current<'a>(
+fn manifest_refs_with_current<'a>(
     projects: &'a [Project],
     current: &'a PackageManifest,
 ) -> Vec<&'a PackageManifest> {

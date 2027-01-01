@@ -6,7 +6,7 @@ use crate::{
     cli_args::pipelines::InstallFamilySelection,
     state::State,
 };
-use pnpm_catalogs_types::Catalogs;
+use pnpm_package_manager::AddPreviewCatalogs;
 use pnpm_package_manifest::PackageManifest;
 use serde::Serialize;
 use serde_json::Value;
@@ -30,7 +30,7 @@ pub(crate) struct AddPreview {
 #[derive(Debug, Default, Serialize)]
 pub(super) struct Edits {
     #[serde(skip)]
-    proposed_catalogs: Catalogs,
+    proposed_catalogs: AddPreviewCatalogs,
     manifests: BTreeMap<String, Vec<Edit>>,
     catalogs: BTreeMap<String, BTreeMap<String, Option<String>>>,
 }
@@ -49,7 +49,7 @@ struct Edit {
 }
 
 impl AddPreview {
-    pub(crate) fn take_catalogs(&self) -> Catalogs {
+    pub(crate) fn take_catalogs(&self) -> AddPreviewCatalogs {
         std::mem::take(&mut self.edits.lock().expect("add preview").proposed_catalogs)
     }
 
@@ -81,30 +81,32 @@ impl AddPreview {
     ) -> miette::Result<()> {
         self.record_manifests(state, selection)?;
         self.install.record(state, result.install);
-        let mut edits = self.edits.lock().expect("add preview");
-        for (name, alias) in result.removed_catalog_entries {
-            edits.catalogs
-                .entry(name)
-                .or_default()
-                .entry(alias)
-                .or_default();
-        }
-        if !result.catalogs.is_empty() {
-            edits.proposed_catalogs = result.catalogs;
-        }
+        self.edits.lock().expect("add preview").proposed_catalogs = result.catalogs;
         Ok(())
     }
 
-    pub(crate) fn print(&self) {
+    pub(crate) fn print(&self) -> miette::Result<()> {
         let mut edits = self.edits.lock().expect("add preview");
-        for (name, catalog) in std::mem::take(&mut edits.proposed_catalogs) {
+        let proposals = std::mem::take(&mut edits.proposed_catalogs);
+        for (mut name, mut alias) in proposals.removals()? {
+            redact_specifier(&mut name);
+            redact_specifier(&mut alias);
+            edits.catalogs
+                .entry(name)
+                .or_default()
+                .insert(alias, None);
+        }
+        for (mut name, catalog) in proposals.updated {
+            redact_specifier(&mut name);
             let entries = edits.catalogs.entry(name).or_default();
-            for (alias, mut value) in catalog {
+            for (mut alias, mut value) in catalog {
+                redact_specifier(&mut alias);
                 redact_specifier(&mut value);
                 entries.insert(alias, Some(value));
             }
         }
         self.install.print_report(Some(&edits));
+        Ok(())
     }
 }
 
