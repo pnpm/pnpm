@@ -1396,3 +1396,24 @@ fn a_scalar_virtual_store_guards_the_type_and_grows_into_a_section() {
         .stdout("global\n");
     drop(root);
 }
+
+#[test]
+fn a_scalar_virtual_store_of_global_packages_grows_into_a_section() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let config_home = root.path().join("xdg-config");
+    let path = config_home.join("pnpm/config.yaml");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, "globalPackagesConfig:\n  virtualStore: global\n").unwrap();
+    pnpm_in(&workspace)
+        .with_env("XDG_CONFIG_HOME", &config_home)
+        .with_args(["config", "set", "-g", "globalPackagesConfig.virtualStore.dir", "store"])
+        .assert()
+        .success();
+    let text = fs::read_to_string(&path).unwrap();
+    let saved: serde_json::Value = serde_saphyr::from_str(&text).unwrap();
+    assert_eq!(
+        saved,
+        serde_json::json!({"globalPackagesConfig": {"virtualStore": {"type": "global", "dir": "store"}}}),
+    );
+    drop(root);
+}

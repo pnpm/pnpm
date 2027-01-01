@@ -407,3 +407,17 @@ fn global_packages_virtual_store_section_is_recorded_as_explicit() {
     assert_eq!(config.explicit_settings.get("virtualStoreDir"), Some(&"group-store".into()));
     assert_eq!(config.virtual_store_dir(), machine.pnpm_home.path().join("group-store"));
 }
+
+#[test]
+fn global_packages_virtual_store_dir_expands_its_placeholder() {
+    fake_env!();
+    let machine = Machine::with_global_config(
+        "globalPackagesConfig:\n  virtualStore:\n    dir: '${GROUP_STORE}'\n",
+    );
+    set_fake_env(&[("XDG_CONFIG_HOME", machine.xdg_config_home()), ("GROUP_STORE", "group-store")]);
+
+    let config =
+        global_packages_load().current::<FakeEnv>(machine.pnpm_home.path()).expect("load config");
+
+    assert_eq!(config.virtual_store_dir(), machine.pnpm_home.path().join("group-store"));
+}

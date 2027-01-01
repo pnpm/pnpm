@@ -1563,3 +1563,13 @@ fn a_config_dependency_cannot_set_the_virtual_store_dir() {
     );
     load_section("{type: global, dirMaxLength: 50}").unwrap();
 }
+
+#[test]
+fn a_placeholder_field_of_a_section_claims_every_setting_it_could_name() {
+    let dir = workspace(&[
+        ("pnpm-workspace.yaml", "include:\n  ./layout.yaml: [virtualStore]\nvirtualStoreDir: a\n"),
+        ("layout.yaml", "virtualStore:\n  ${FIELD}: b\n"),
+    ]);
+    let error = load(dir.path()).unwrap_err();
+    assert!(matches!(error, IncludeError::DuplicateSetting { .. }), "{error:?}");
+}

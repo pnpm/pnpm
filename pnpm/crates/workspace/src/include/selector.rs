@@ -257,12 +257,25 @@ fn defines_nested_field(section: &Value, path: &[&str], scalar_field: &str) -> b
     for field in path {
         match value.get(field) {
             Some(nested) => value = nested,
+            None if has_placeholder_key(value) => return true,
             None => {
                 return *field == scalar_field && !value.is_mapping() && !value.is_null();
             }
         }
     }
     !value.is_null()
+}
+
+/// A key written as `${VAR}` can name any field once it is expanded.
+fn has_placeholder_key(section: &Value) -> bool {
+    section
+        .as_mapping()
+        .is_some_and(|fields| {
+            fields
+                .keys()
+                .filter_map(Value::as_str)
+                .any(|field| field.contains("${"))
+        })
 }
 
 fn add_defined_aliases(slots: &mut Vec<SettingSlot>, value: &Value, aliases: &[(&str, &str)]) {

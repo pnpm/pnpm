@@ -102,6 +102,7 @@ fn filter_hook_delta(config: &Config, mut delta: Value) -> Value {
         super::node_linker_aliases::drop_cli_linker_aliases(config, delta);
         super::map_policy_aliases::drop_cli_map_policies(config, delta);
         super::cli_skills_fields::drop_cli_skills_fields(config, delta);
+        super::store_type_aliases::drop_cli_store_type(config, delta);
     }
     delta
 }
