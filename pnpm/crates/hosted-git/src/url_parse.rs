@@ -176,7 +176,9 @@ pub(super) fn shortcut_segments(
 
 fn shortcut_path(host_type: HostedGitType, parsed: &ParsedUrl) -> Option<String> {
     let tail = parsed.pathname.strip_prefix('/').unwrap_or(&parsed.pathname);
-    if let Some(host) = parsed.host.as_deref().filter(|host| !host.is_empty())
+    if let Some(host) = parsed.host
+        .as_deref()
+        .filter(|host| !host.is_empty())
         && HostedGitType::from_domain(host) != Some(host_type)
     {
         if percent_decode(host).contains(['@', '/']) {
