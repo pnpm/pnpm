@@ -287,6 +287,7 @@ fn ssh_issues_url(url: &Url) -> Option<String> {
 }
 
 fn try_hosted_git_shorthand(input: &str) -> Option<String> {
+    let input = input.trim_end_matches('/');
     if let Some(rest) = input.strip_prefix("github:") {
         let (user, project) = split_user_project(rest)?;
         return Some(format!("https://github.com/{user}/{project}/issues"));
@@ -304,7 +305,8 @@ fn try_hosted_git_shorthand(input: &str) -> Option<String> {
     // to avoid matching `git+<https://`>, SCP-style SSH, etc.
     if !input.contains(':') && !input.contains("//") && !input.contains('@') {
         let (user, project) = split_user_project(input)?;
-        if !project.contains('/') {
+        // A dotted first segment is a host, not a GitHub owner.
+        if !user.contains('.') && !project.contains('/') {
             return Some(format!("https://github.com/{user}/{project}/issues"));
         }
     }
