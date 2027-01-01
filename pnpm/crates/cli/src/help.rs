@@ -2,9 +2,12 @@
 
 mod report;
 
-use crate::parse_boundary::help_flags::{
-    self,
-    Invocation,
+use crate::{
+    flag_relocation::relocate_pre_subcommand_flags,
+    parse_boundary::help_flags::{
+        self,
+        Invocation,
+    },
 };
 use clap::{
     Arg,
@@ -19,13 +22,18 @@ fn help_command() -> Command {
     let path = Arg::new("COMMAND")
         .num_args(0..)
         .help("Command and optional subcommands");
+    // The last JSON flag already selected this path. Keep earlier negations in place for value validation.
     let all = Arg::new("all")
         .short('a')
         .long("all")
+        .alias("no-all")
+        .overrides_with("all")
         .action(ArgAction::SetTrue)
         .help("List all available commands");
     let json = Arg::new("json")
         .long("json")
+        .alias("no-json")
+        .overrides_with("json")
         .action(ArgAction::SetTrue)
         .help("Print help as JSON");
     Command::new("help")
@@ -48,6 +56,7 @@ fn print_json(command: Command, argv: Vec<OsString>) {
     let mut root = command
         .disable_help_subcommand(true)
         .subcommand(help_command());
+    let argv = relocate_pre_subcommand_flags(&root, argv);
     root.build();
     let matches = root.try_get_matches_from_mut(argv).unwrap_or_else(|error| error.exit());
     let Some(help) = matches.subcommand_matches("help") else {

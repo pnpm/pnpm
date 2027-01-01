@@ -78,6 +78,7 @@ fn json_lists_public_commands_and_aliases() {
     );
     assert_eq!(json_help(&["--json", "help", "--all"]), help);
     assert_eq!(json_help(&["--all", "help", "--json=true"]), help);
+    assert_eq!(json_help(&["help", "--no-json", "--json", "--all=true"]), help);
     assert_eq!(help_stdout(&["help", "--json", "--no-json"]), help_stdout(&["help"]));
     let own_help = json_help(&["help", "help", "--json"]);
     assert_eq!(option(&own_help, "--json")["maxValues"], 0);
@@ -230,6 +231,24 @@ fn json_help_keeps_debug_traces_on_stderr() {
         assert_success(&output);
         assert!(String::from_utf8_lossy(&output.stderr).contains("enable_tracing_by_env"));
         assert_eq!(String::from_utf8(output.stdout).unwrap(), expected);
+    }
+}
+
+#[test]
+fn json_help_rejects_missing_option_values_before_help_flags() {
+    let project = CommandTempCwd::init();
+    for args in [
+        &["help", "--filter", "--json", "install"][..],
+        &["help", "--json", "--filter", "--all", "install"],
+    ] {
+        let output = pnpm_in(&project.workspace)
+            .with_args(args)
+            .output()
+            .unwrap();
+        assert_failure(&output);
+        assert!(output.stdout.is_empty());
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("a value is required for '--filter"), "{stderr}");
     }
 }
 

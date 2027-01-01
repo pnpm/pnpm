@@ -14,13 +14,15 @@ pub(crate) enum Invocation {
     JsonHelp(Vec<OsString>),
 }
 
-/// Strip help flags from normalized argv.
+/// Only strip flags for clap's generated text help. JSON help parses its own flags.
 /// Clap's text help already lists all commands without the `--all` flag.
 pub(crate) fn extract(argv: Vec<OsString>) -> Invocation {
     let Some(index) = help_index(&argv, 1) else {
         return Invocation::Standard(argv);
     };
-    let json = json_enabled(&argv);
+    if json_enabled(&argv) {
+        return Invocation::JsonHelp(argv);
+    }
     let end = before_separator(&argv).len();
     let argv = argv
         .into_iter()
@@ -32,11 +34,10 @@ pub(crate) fn extract(argv: Vec<OsString>) -> Invocation {
             if json_flag(&token).is_some() {
                 return None;
             }
-            let all = (position > index || json) && spells_all_flag(&token);
-            (!all).then_some(token)
+            (position <= index || !spells_all_flag(&token)).then_some(token)
         })
         .collect();
-    if json { Invocation::JsonHelp(argv) } else { Invocation::Standard(argv) }
+    Invocation::Standard(argv)
 }
 
 pub(crate) fn requests_json(argv: &[OsString]) -> bool {
