@@ -1082,6 +1082,56 @@ fn audit_ignore_unfixable_reports_the_vulnerabilities_that_remain() {
 }
 
 #[test]
+fn audit_ignore_combines_with_ignore_unfixable() {
+    let output = audit_with_mixed_advisories(
+        "",
+        &[
+            "--ignore-unfixable",
+            "--ignore",
+            "GHSA-test-3333-4444",
+            "--ignore",
+            "GHSA-test-1111-2222",
+        ],
+    );
+
+    assert_success(&output);
+    assert_eq!(
+        stdout(&output),
+        "2 new vulnerabilities were ignored:\nGHSA-test-3333-4444\nGHSA-test-1111-2222\n\
+         All found vulnerabilities were already reviewed and decided to be ignored\n\
+         2 ignored: 1 low | 1 high\n",
+    );
+}
+
+#[test]
+fn audit_ignore_skips_blank_ids() {
+    let CommandTempCwd { pacquet, workspace, root: _root, .. } = CommandTempCwd::init();
+    let mut registry = mockito::Server::new();
+    let mock = audit_mock(
+        &mut registry,
+        &advisory_response("vulnerable", 123, "high", "<2.0.0", "test", "GHSA-test-1111-2222"),
+    )
+    .create();
+    write_audit_workspace(&workspace, &registry.url(), "");
+    let manifest_path = workspace.join("pnpm-workspace.yaml");
+    let manifest_before = fs::read_to_string(&manifest_path).expect("read workspace manifest");
+
+    let output = pacquet
+        .with_args(["audit", "--ignore", "", "--ignore", "   "])
+        .output()
+        .expect("run pacquet audit --ignore");
+
+    assert_eq!(output.status.code(), Some(1));
+    let out = stdout(&output);
+    assert!(out.starts_with("No new vulnerabilities were ignored\n"), "{out}");
+    assert_eq!(
+        fs::read_to_string(&manifest_path).expect("read workspace manifest"),
+        manifest_before,
+    );
+    mock.assert();
+}
+
+#[test]
 fn audit_ignore_with_json_prints_the_remaining_report_as_json() {
     let output = audit_with_mixed_advisories("", &["--ignore", "GHSA-test-1111-2222", "--json"]);
 
