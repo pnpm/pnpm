@@ -1,6 +1,7 @@
 use crate::state::State;
 use pnpm_package_manager::{
     InstallPreviewDiff,
+    LockfileDiff,
     SnapshotDiff,
 };
 use serde::Serialize;
@@ -45,13 +46,9 @@ impl InstallPreview {
                     (
                         dir.as_str(),
                         LockfileChanges {
-                            importers: changes(&diff.importers),
-                            resolved_importers: changes(&preview.resolved_importers),
-                            packages: PackageChanges {
-                                added: &diff.added_packages,
-                                removed: &diff.removed_packages,
-                                updated: changes(&diff.updated_packages),
-                            },
+                            importers: changes(&diff.importers).collect(),
+                            resolved_importers: changes(&preview.resolved_importers).collect(),
+                            packages: package_changes(diff),
                         },
                     )
                 })
@@ -82,7 +79,15 @@ struct LockfileChanges<'a> {
 struct PackageChanges<'a> {
     added: &'a [String],
     removed: &'a [String],
-    updated: BTreeMap<&'a str, DependencyChanges<'a>>,
+    // Distinct snapshot IDs may look identical after URL redaction.
+    updated: Vec<PackageUpdate<'a>>,
+}
+
+#[derive(Serialize)]
+struct PackageUpdate<'a> {
+    id: &'a str,
+    #[serde(flatten)]
+    changes: DependencyChanges<'a>,
 }
 
 #[derive(Serialize)]
@@ -98,7 +103,17 @@ struct Update<'a> {
     to: &'a str,
 }
 
-fn changes(diffs: &[SnapshotDiff]) -> BTreeMap<&str, DependencyChanges<'_>> {
+fn package_changes(diff: &LockfileDiff) -> PackageChanges<'_> {
+    PackageChanges {
+        added: &diff.added_packages,
+        removed: &diff.removed_packages,
+        updated: changes(&diff.updated_packages)
+            .map(|(id, changes)| PackageUpdate { id, changes })
+            .collect(),
+    }
+}
+
+fn changes(diffs: &[SnapshotDiff]) -> impl Iterator<Item = (&str, DependencyChanges<'_>)> {
     diffs
         .iter()
         .map(|diff| {
@@ -112,7 +127,6 @@ fn changes(diffs: &[SnapshotDiff]) -> BTreeMap<&str, DependencyChanges<'_>> {
             };
             (diff.id.as_str(), deps)
         })
-        .collect()
 }
 
 fn aliases(entries: &[(String, String)]) -> BTreeMap<&str, &str> {
@@ -125,40 +139,84 @@ fn aliases(entries: &[(String, String)]) -> BTreeMap<&str, &str> {
 fn redact_urls(preview: &mut InstallPreviewDiff) {
     let diff = &mut preview.lockfile;
     for id in diff.added_packages.iter_mut().chain(&mut diff.removed_packages) {
-        redact_reference(id);
+        redact_package(id);
     }
     for snapshot in &mut diff.updated_packages {
-        redact_reference(&mut snapshot.id);
+        redact_package(&mut snapshot.id);
     }
-    for snapshot in diff.importers
-        .iter_mut()
-        .chain(&mut preview.resolved_importers)
-        .chain(&mut diff.updated_packages)
-    {
-        for (_, value) in snapshot.added.iter_mut().chain(&mut snapshot.removed) {
-            redact_reference(value);
-        }
-        for (_, from, to) in &mut snapshot.updated {
-            redact_reference(from);
-            redact_reference(to);
-        }
+    for snapshot in &mut diff.importers {
+        redact_dependencies(snapshot, redact_reference);
+    }
+    for snapshot in preview.resolved_importers.iter_mut().chain(&mut diff.updated_packages) {
+        redact_dependencies(snapshot, redact_package);
+    }
+}
+
+fn redact_dependencies(snapshot: &mut SnapshotDiff, redact: fn(&mut String)) {
+    for (_, value) in snapshot.added.iter_mut().chain(&mut snapshot.removed) {
+        redact(value);
+    }
+    for (_, from, to) in &mut snapshot.updated {
+        redact(from);
+        redact(to);
+    }
+}
+
+fn redact_package(id: &mut String) {
+    if !id.contains(':') {
+        return;
+    }
+    let base = pnpm_deps_path::remove_suffix(id);
+    let suffix = &id[base.len()..];
+    if !suffix.is_empty() && safe_peer_suffix(suffix) {
+        let mut package = base.to_owned();
+        redact_reference(&mut package);
+        package.push_str(suffix);
+        *id = package;
+    } else {
+        redact_reference(id);
+    }
+}
+
+fn safe_peer_suffix(suffix: &str) -> bool {
+    use pnpm_lockfile::PeerBindings;
+    if suffix.contains(['?', '#', ':']) {
+        return false;
+    }
+    match PeerBindings::from_suffix(suffix) {
+        Some(PeerBindings::Hashed) => true,
+        Some(PeerBindings::Explicit(parts)) => parts
+            .iter()
+            .all(|part| {
+                part.starts_with("patch_hash=")
+                    || part
+                        .parse::<pnpm_lockfile::PkgNameVerPeer>()
+                        .is_ok_and(|key| key.suffix.version_semver().is_some())
+            }),
+        None => false,
     }
 }
 
 fn redact_reference(value: &mut String) {
-    if value.contains("://") {
-        *value = pnpm_network::redact_and_sanitize(value);
-        value.truncate(without_url_suffix(value).len());
+    if !value.contains(':') {
+        return;
     }
-}
-
-fn without_url_suffix(value: &str) -> &str {
-    if let Some(start) = value.find("://")
-        && let Some(suffix) = value[start..].find(['?', '#'])
+    let sanitized = pnpm_network::redact_and_sanitize(value);
+    let lower = sanitized.to_ascii_lowercase();
+    let http = lower.find("http:");
+    let https = lower.find("https:");
+    if let Some(start) = http.into_iter().chain(https).min()
+        && !sanitized[..start].contains("://")
     {
-        return &value[..start + suffix];
+        let (prefix, url) = sanitized.split_at(start);
+        *value = format!("{prefix}{}", pnpm_network::redact_url_for_display(url));
+    } else if let Some(start) = sanitized.find("://") {
+        let end = sanitized[start..]
+            .find(['?', '#'])
+            .map(|offset| start + offset)
+            .unwrap_or(sanitized.len());
+        *value = sanitized[..end].to_string();
     }
-    value
 }
 
 pub(crate) fn redact_error(message: &str) -> String {
@@ -166,8 +224,13 @@ pub(crate) fn redact_error(message: &str) -> String {
     let mut result = String::new();
     for token in sanitized.split_inclusive(char::is_whitespace) {
         let word = token.trim_end();
-        result.push_str(without_url_suffix(word));
+        let mut value = word.to_string();
+        redact_reference(&mut value);
+        result.push_str(&value);
         result.push_str(&token[word.len()..]);
     }
     result
 }
+
+#[cfg(test)]
+mod tests;

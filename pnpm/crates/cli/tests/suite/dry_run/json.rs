@@ -76,7 +76,7 @@ fn fresh_install_reports_specifiers_and_snapshots_separately() {
                     "resolvedImporters": { ".": {
                         "added": { "@pnpm.e2e/foo": "1.0.0" }, "removed": {}, "updated": {}
                     }},
-                    "packages": { "added": ["@pnpm.e2e/foo@1.0.0"], "removed": [], "updated": {} }
+                    "packages": { "added": ["@pnpm.e2e/foo@1.0.0"], "removed": [], "updated": [] }
                 }
             }
         }),
@@ -110,7 +110,7 @@ fn up_to_date_then_changed_range_then_removal() {
         json!({
             "schemaVersion": 1, "hasChanges": false,
             "lockfiles": { ".": {
-                "importers": {}, "resolvedImporters": {}, "packages": { "added": [], "removed": [], "updated": {} }
+                "importers": {}, "resolvedImporters": {}, "packages": { "added": [], "removed": [], "updated": [] }
             }}
         }),
     );
@@ -128,7 +128,7 @@ fn up_to_date_then_changed_range_then_removal() {
                 "updated": { "@pnpm.e2e/foo": { "from": "1.0.0", "to": "^1.0.0" } }
             }},
             "resolvedImporters": {},
-            "packages": { "added": [], "removed": [], "updated": {} }
+            "packages": { "added": [], "removed": [], "updated": [] }
         }),
     );
 
@@ -146,7 +146,7 @@ fn up_to_date_then_changed_range_then_removal() {
             "resolvedImporters": { ".": {
                 "added": {}, "removed": { "@pnpm.e2e/foo": "1.0.0" }, "updated": {}
             }},
-            "packages": { "added": [], "removed": ["@pnpm.e2e/foo@1.0.0"], "updated": {} }
+            "packages": { "added": [], "removed": ["@pnpm.e2e/foo@1.0.0"], "updated": [] }
         }),
     );
     assert!(workspace.join("node_modules/@pnpm.e2e/foo/package.json").exists());
@@ -268,12 +268,11 @@ fn override_changes_snapshot_edges_without_changing_direct_dependencies() {
             "packages": {
                 "added": ["@pnpm.e2e/dep-of-pkg-with-1-dep@100.0.0"],
                 "removed": ["@pnpm.e2e/dep-of-pkg-with-1-dep@100.1.0"],
-                "updated": {
-                    "@pnpm.e2e/pkg-with-1-dep@100.0.0": {
-                        "added": {}, "removed": {},
-                        "updated": { "@pnpm.e2e/dep-of-pkg-with-1-dep": { "from": "100.1.0", "to": "100.0.0" } }
-                    }
-                }
+                "updated": [{
+                    "id": "@pnpm.e2e/pkg-with-1-dep@100.0.0",
+                    "added": {}, "removed": {},
+                    "updated": { "@pnpm.e2e/dep-of-pkg-with-1-dep": { "from": "100.1.0", "to": "100.0.0" } }
+                }]
             }
         }),
     );
@@ -407,7 +406,7 @@ fn catalog_change_switches_between_existing_snapshots() {
                 "added": {}, "removed": {},
                 "updated": { "@pnpm.e2e/foo": { "from": "1.0.0", "to": "2.0.0" } }
             }},
-            "packages": { "added": [], "removed": [], "updated": {} }
+            "packages": { "added": [], "removed": [], "updated": [] }
         }),
     );
 }
