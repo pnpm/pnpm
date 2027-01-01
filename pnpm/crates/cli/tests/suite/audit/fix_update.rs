@@ -73,6 +73,44 @@ fn audit_fix_update_re_resolves_only_vulnerable_versions() {
 }
 
 #[test]
+fn audit_fix_update_verifies_the_branch_lockfile_without_a_shared_one() {
+    let CommandTempCwd { workspace, root, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    enable_branch_lockfile(&workspace);
+    install_with(&workspace, &serde_json::json!({ VULNERABLE_PKG: "2.0.0" }));
+    install_with(&workspace, &serde_json::json!({ VULNERABLE_PKG: "^2.0.0" }));
+    assert!(!workspace.join("pnpm-lock.yaml").exists());
+    assert!(read_branch_lockfile(&workspace).contains("multi-version-a@2.0.0"));
+
+    let audit_registry = AuditRegistry::start(&workspace, npmrc_info.mock_instance.url());
+    fix_with_update(&workspace);
+
+    assert!(!workspace.join("pnpm-lock.yaml").exists());
+    assert_branch_lockfile_is_fixed(&workspace);
+    audit_registry.mock.assert();
+    drop((root, npmrc_info));
+}
+
+#[test]
+fn audit_fix_update_verifies_the_branch_lockfile_next_to_a_vulnerable_shared_one() {
+    let CommandTempCwd { workspace, root, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    install_with(&workspace, &serde_json::json!({ VULNERABLE_PKG: "2.0.0" }));
+    install_with(&workspace, &serde_json::json!({ VULNERABLE_PKG: "^2.0.0" }));
+    let shared_lockfile = read_lockfile(&workspace);
+    assert!(shared_lockfile.contains("multi-version-a@2.0.0"));
+    enable_branch_lockfile(&workspace);
+
+    let audit_registry = AuditRegistry::start(&workspace, npmrc_info.mock_instance.url());
+    fix_with_update(&workspace);
+
+    assert_eq!(read_lockfile(&workspace), shared_lockfile);
+    assert_branch_lockfile_is_fixed(&workspace);
+    audit_registry.mock.assert();
+    drop((root, npmrc_info));
+}
+
+#[test]
 fn audit_fix_update_writes_a_changeset_when_the_setting_enables_it() {
     let CommandTempCwd { workspace, root, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
@@ -539,6 +577,25 @@ fn fix_with_update(workspace: &Path) {
         "audit --fix update should succeed; stderr:\n{}",
         String::from_utf8_lossy(&output.stderr),
     );
+}
+
+/// Put the workspace on the `feat/login` branch with `gitBranchLockfile` on.
+fn enable_branch_lockfile(workspace: &Path) {
+    let git_dir = workspace.join(".git");
+    fs::create_dir_all(&git_dir).expect("create .git");
+    fs::write(git_dir.join("HEAD"), "ref: refs/heads/feat/login\n").expect("write .git/HEAD");
+    append_workspace_settings(workspace, "gitBranchLockfile: true\n");
+}
+
+fn read_branch_lockfile(workspace: &Path) -> String {
+    fs::read_to_string(workspace.join("pnpm-lock.feat!login.yaml")).expect("read branch lockfile")
+}
+
+fn assert_branch_lockfile_is_fixed(workspace: &Path) {
+    let lockfile = read_branch_lockfile(workspace);
+    eprintln!("BRANCH LOCKFILE:\n{lockfile}");
+    assert!(lockfile.contains("multi-version-a@2.1.0"));
+    assert!(!lockfile.contains("multi-version-a@2.0.0"));
 }
 
 fn enable_update_changesets(workspace: &Path) {

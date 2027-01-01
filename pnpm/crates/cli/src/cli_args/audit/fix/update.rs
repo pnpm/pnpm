@@ -142,7 +142,8 @@ pub(crate) async fn fix_with_update<Reporter: self::Reporter + 'static>(
     // pnpm's `fixWithUpdate`, which errors rather than reporting everything
     // fixed against an empty installed set.
     let Some(updated) =
-        Lockfile::load_wanted_from_dir(lockfile_dir).wrap_err("re-read the lockfile after update")?
+        Lockfile::load_wanted(lockfile_dir, &state.config.wanted_lockfile_selection())
+            .wrap_err("re-read the lockfile after update")?
     else {
         return Err(AuditError::NoLockfileAfterUpdate.into());
     };
