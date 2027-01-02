@@ -36,6 +36,14 @@ fn not_in_path_when_missing() {
 }
 
 #[test]
+fn write_access_is_checked_before_path_membership() {
+    let tmp = tempfile::tempdir().unwrap();
+    let bin = tmp.path().join("missing-bin");
+    let result = check_global_bin_dir(&bin, None, true);
+    assert!(matches!(result, Err(CheckGlobalBinDirError::NotWritable { .. })));
+}
+
+#[test]
 fn ok_when_in_path() {
     let tmp = tempfile::tempdir().unwrap();
     let bin = tmp.path().join("bin");
