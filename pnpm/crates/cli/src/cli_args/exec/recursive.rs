@@ -86,18 +86,22 @@ pub enum RecursiveExecError {
     #[diagnostic(code(ERR_PNPM_RECURSIVE_EXEC_NO_PACKAGE))]
     NoPackage,
 
-    #[display("\"pnpm recursive exec\" failed in {count} packages")]
+    #[display(
+        "\"pnpm recursive exec\" failed in {} packages:\n{}",
+        failures.len(),
+        failures.join("\n")
+    )]
     #[diagnostic(code(ERR_PNPM_RECURSIVE_FAIL))]
     RecursiveFail {
         #[error(not(source))]
-        count: usize,
+        failures: Vec<String>,
     },
 
-    #[display("\"pnpm recursive exec\" failed in {prefix}")]
+    #[display("\"pnpm recursive exec\" failed in {failure}")]
     #[diagnostic(code(ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL))]
     RecursiveExecFirstFail {
         #[error(not(source))]
-        prefix: String,
+        failure: String,
     },
 }
 
