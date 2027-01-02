@@ -66,6 +66,14 @@ pub fn check_global_bin_dir(
     path_env: Option<&str>,
     should_allow_write: bool,
 ) -> Result<(), CheckGlobalBinDirError> {
+    // Write access is checked before PATH membership: an off-path install
+    // still has to write into the directory, and checking later would let it
+    // fail only after downloading and building packages.
+    if should_allow_write && !can_write_to_dir_and_exists(global_bin_dir) {
+        return Err(CheckGlobalBinDirError::NotWritable {
+            global_bin_dir: global_bin_dir.to_path_buf(),
+        });
+    }
     let Some(path_env) = path_env.filter(|value| !value.is_empty()) else {
         return Err(CheckGlobalBinDirError::NoPathEnv);
     };
@@ -73,11 +81,6 @@ pub fn check_global_bin_dir(
         return Err(CheckGlobalBinDirError::NotInPath {
             global_bin_dir: global_bin_dir.to_path_buf(),
             hint: not_in_path_hint(path_env),
-        });
-    }
-    if should_allow_write && !can_write_to_dir_and_exists(global_bin_dir) {
-        return Err(CheckGlobalBinDirError::NotWritable {
-            global_bin_dir: global_bin_dir.to_path_buf(),
         });
     }
     Ok(())

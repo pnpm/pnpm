@@ -9,7 +9,11 @@ pub(crate) use remove::{
 
 use super::{
     add::AddRequest,
-    global::handle_global_add,
+    global::{
+        GlobalAddOptions,
+        OffPathBinDir,
+        handle_global_add,
+    },
     registry_client::build_registry_client,
     view::node_mirror,
 };
@@ -181,10 +185,13 @@ impl EnvArgs {
             config,
             std::slice::from_ref(&request),
             &[],
-            RangeSpecStyle::Major,
-            config.supported_architectures.clone(),
-            // A runtime install has no user packages, so no `--allow-build`.
-            &[],
+            GlobalAddOptions {
+                range_spec_style: RangeSpecStyle::Major,
+                supported_architectures: config.supported_architectures.clone(),
+                // A runtime install has no user packages, so no `--allow-build`.
+                allow_build: &[],
+                off_path_bin_dir: OffPathBinDir::Allow,
+            },
             dir,
         ))
         .await

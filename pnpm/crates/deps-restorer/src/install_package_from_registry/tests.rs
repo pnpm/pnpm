@@ -137,6 +137,7 @@ fn create_config(
         global_bin_dir: None,
         global_pkg_dir: None,
         global_bin: None,
+        pnpm_home_dir: None,
         package_import_method: Default::default(),
         modules_cache_max_age: 0,
         virtual_store_dir_max_length: pnpm_config::default_virtual_store_dir_max_length(),

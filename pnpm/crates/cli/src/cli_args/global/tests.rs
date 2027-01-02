@@ -1,9 +1,14 @@
 use super::{
     GlobalUpdateMode,
     activation::FsRename,
+    bootstrap,
     global_group_config,
     has_pnpm_cli_dependency,
     install::resolved_direct_versions,
+    off_path::{
+        AutoSetup,
+        handle_off_path_with,
+    },
     remove::{
         FsGlobalRemoval,
         GlobalPackageBinSnapshot,
@@ -55,19 +60,29 @@ use pnpm_cmd_shim::{
     PackageBinSource,
     remove_bin as remove_cmd_shim,
 };
-use pnpm_config::Config;
+use pnpm_config::{
+    Config,
+    EnvVarOs,
+};
 use pnpm_fs::{
     force_symlink_dir,
     remove_symlink_dir,
 };
 use pnpm_global::GlobalPackageInfo;
 use pnpm_registry::RangeSpecStyle;
+use pnpm_reporter::{
+    GlobalLog,
+    LogEvent,
+    LogLevel,
+    Reporter,
+};
 use serde_json::json;
 use std::{
     collections::{
         HashMap,
         HashSet,
     },
+    ffi::OsString,
     fs,
     io,
     path::{
@@ -1006,5 +1021,259 @@ fn a_global_registry_tool_is_found_at_its_tools_dir_link() {
             std::path::Path::new("node_modules/.pnpm-tools/jq").to_path_buf(),
             std::path::Path::new("node_modules/jq").to_path_buf(),
         ],
+    );
+}
+
+#[test]
+fn auto_setup_requires_the_opt_in_without_the_recursion_guard() {
+    struct Enabled;
+    impl EnvVarOs for Enabled {
+        fn var_os(name: &str) -> Option<OsString> {
+            (name == "PNPM_AUTO_SETUP").then(|| OsString::from("1"))
+        }
+    }
+
+    struct Guarded;
+    impl EnvVarOs for Guarded {
+        fn var_os(name: &str) -> Option<OsString> {
+            match name {
+                "PNPM_AUTO_SETUP" | "PNPM_AUTO_SETUP_ACTIVE" => Some(OsString::from("1")),
+                _ => None,
+            }
+        }
+    }
+
+    struct Disabled;
+    impl EnvVarOs for Disabled {
+        fn var_os(_: &str) -> Option<OsString> {
+            None
+        }
+    }
+
+    assert!(bootstrap::auto_setup_enabled_with::<Enabled>());
+    assert!(!bootstrap::auto_setup_enabled_with::<Guarded>());
+    assert!(!bootstrap::auto_setup_enabled_with::<Disabled>());
+}
+
+#[test]
+fn off_path_warning_is_emitted_when_auto_setup_is_disabled() {
+    static EVENTS: std::sync::Mutex<Vec<LogEvent>> = std::sync::Mutex::new(Vec::new());
+    EVENTS.lock().unwrap().clear();
+
+    struct RecordingReporter;
+    impl Reporter for RecordingReporter {
+        fn emit(event: &LogEvent) {
+            EVENTS
+                .lock()
+                .unwrap()
+                .push(event.clone());
+        }
+    }
+
+    let bin_dir = Path::new("/tmp/pnpm-off-path-disabled/bin");
+    let hint = r#"Run "pnpm setup" to create it automatically."#;
+    handle_off_path_with::<RecordingReporter>(
+        bin_dir,
+        hint,
+        Some(Path::new("/tmp/pnpm-off-path-disabled/home")),
+        AutoSetup::Disabled,
+        |_, _| panic!("setup must not run when automatic setup is disabled"),
+    );
+
+    let captured = EVENTS.lock().unwrap();
+    let expected = format!(
+        r#"The configured global bin directory "{}" is not in PATH. Add it to PATH. {hint} Set PNPM_AUTO_SETUP=1 to let pnpm run setup automatically."#,
+        bin_dir.display(),
+    );
+    assert!(
+        matches!(
+            captured.as_slice(),
+            [LogEvent::Global(GlobalLog { level: LogLevel::Warn, message })] if *message == expected
+        ),
+        "unexpected event sequence: {captured:?}",
+    );
+}
+
+#[test]
+fn off_path_warning_is_the_only_event_when_auto_setup_is_skipped() {
+    static EVENTS: std::sync::Mutex<Vec<LogEvent>> = std::sync::Mutex::new(Vec::new());
+    EVENTS.lock().unwrap().clear();
+
+    struct RecordingReporter;
+    impl Reporter for RecordingReporter {
+        fn emit(event: &LogEvent) {
+            EVENTS
+                .lock()
+                .unwrap()
+                .push(event.clone());
+        }
+    }
+
+    let dir = tempfile::tempdir().expect("create temp directory");
+    let pnpm_home = dir.path().join("pnpm-home");
+    let bin_dir = pnpm_home.join("bin");
+    fs::create_dir_all(&bin_dir).expect("create global bin directory");
+    fs::write(bin_dir.join("pnpm"), "").expect("create global pnpm");
+    let hint = r#"Run "pnpm setup" to create it automatically."#;
+
+    handle_off_path_with::<RecordingReporter>(
+        &bin_dir,
+        hint,
+        Some(&pnpm_home),
+        AutoSetup::Enabled,
+        bootstrap::setup_global_pnpm,
+    );
+
+    let captured = EVENTS.lock().unwrap();
+    let expected = format!(
+        r#"The configured global bin directory "{}" is not in PATH. Add it to PATH. {hint}"#,
+        bin_dir.display(),
+    );
+    assert!(
+        matches!(
+            captured.as_slice(),
+            [LogEvent::Global(GlobalLog { level: LogLevel::Warn, message })] if *message == expected
+        ),
+        "unexpected event sequence: {captured:?}",
+    );
+}
+
+#[test]
+fn failed_auto_setup_warns_after_the_off_path_warning() {
+    static EVENTS: std::sync::Mutex<Vec<LogEvent>> = std::sync::Mutex::new(Vec::new());
+    EVENTS.lock().unwrap().clear();
+
+    struct RecordingReporter;
+    impl Reporter for RecordingReporter {
+        fn emit(event: &LogEvent) {
+            EVENTS
+                .lock()
+                .unwrap()
+                .push(event.clone());
+        }
+    }
+
+    let bin_dir = Path::new("/tmp/pnpm-off-path-failing/bin");
+    let hint = r#"Run "pnpm setup" to create it automatically."#;
+    handle_off_path_with::<RecordingReporter>(
+        bin_dir,
+        hint,
+        None,
+        AutoSetup::Enabled,
+        bootstrap::setup_global_pnpm,
+    );
+
+    let captured = EVENTS.lock().unwrap();
+    let expected_off_path = format!(
+        r#"The configured global bin directory "{}" is not in PATH. Add it to PATH. {hint}"#,
+        bin_dir.display(),
+    );
+    let expected_setup_failure =
+        r#"Cannot run "pnpm setup" automatically because the pnpm home directory is unknown."#;
+    assert!(
+        matches!(
+            captured.as_slice(),
+            [
+                LogEvent::Global(GlobalLog { level: LogLevel::Warn, message: first }),
+                LogEvent::Global(GlobalLog { level: LogLevel::Warn, message: second }),
+            ] if *first == expected_off_path && *second == expected_setup_failure
+        ),
+        "unexpected event sequence: {captured:?}",
+    );
+}
+
+#[test]
+fn custom_global_bin_dir_skips_auto_setup_with_warning() {
+    static EVENTS: std::sync::Mutex<Vec<LogEvent>> = std::sync::Mutex::new(Vec::new());
+    EVENTS.lock().unwrap().clear();
+
+    struct RecordingReporter;
+    impl Reporter for RecordingReporter {
+        fn emit(event: &LogEvent) {
+            EVENTS
+                .lock()
+                .unwrap()
+                .push(event.clone());
+        }
+    }
+
+    let dir = tempfile::tempdir().expect("create temp directory");
+    let pnpm_home = dir.path().join("pnpm-home");
+    let bin_dir = dir.path().join("custom-bin");
+    let hint = r#"Run "pnpm setup" to create it automatically."#;
+    handle_off_path_with::<RecordingReporter>(
+        &bin_dir,
+        hint,
+        Some(&pnpm_home),
+        AutoSetup::Enabled,
+        bootstrap::setup_global_pnpm,
+    );
+
+    let captured = EVENTS.lock().unwrap();
+    let expected_off_path = format!(
+        r#"The configured global bin directory "{}" is not in PATH. Add it to PATH. {hint}"#,
+        bin_dir.display(),
+    );
+    let expected_skip = format!(
+        r#"Skipped automatic setup because the global bin directory "{}" is not the pnpm home bin directory "{}". Add the global bin directory to PATH manually."#,
+        bin_dir.display(),
+        pnpm_home.join("bin").display(),
+    );
+    assert!(
+        matches!(
+            captured.as_slice(),
+            [
+                LogEvent::Global(GlobalLog { level: LogLevel::Warn, message: first }),
+                LogEvent::Global(GlobalLog { level: LogLevel::Warn, message: second }),
+            ] if *first == expected_off_path && *second == expected_skip
+        ),
+        "unexpected event sequence: {captured:?}",
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn symlinked_global_bin_dir_matches_the_pnpm_home_bin_dir() {
+    static EVENTS: std::sync::Mutex<Vec<LogEvent>> = std::sync::Mutex::new(Vec::new());
+    EVENTS.lock().unwrap().clear();
+
+    struct RecordingReporter;
+    impl Reporter for RecordingReporter {
+        fn emit(event: &LogEvent) {
+            EVENTS
+                .lock()
+                .unwrap()
+                .push(event.clone());
+        }
+    }
+
+    let dir = tempfile::tempdir().expect("create temp directory");
+    let real_home = dir.path().join("real-home");
+    let bin_dir = real_home.join("bin");
+    fs::create_dir_all(&bin_dir).expect("create real global bin directory");
+    fs::write(bin_dir.join("pnpm"), "").expect("create global pnpm");
+    let linked_home = dir.path().join("linked-home");
+    std::os::unix::fs::symlink(&real_home, &linked_home).expect("link pnpm home");
+    let hint = r#"Run "pnpm setup" to create it automatically."#;
+
+    handle_off_path_with::<RecordingReporter>(
+        &bin_dir,
+        hint,
+        Some(&linked_home),
+        AutoSetup::Enabled,
+        bootstrap::setup_global_pnpm,
+    );
+
+    let captured = EVENTS.lock().unwrap();
+    let expected = format!(
+        r#"The configured global bin directory "{}" is not in PATH. Add it to PATH. {hint}"#,
+        bin_dir.display(),
+    );
+    assert!(
+        matches!(
+            captured.as_slice(),
+            [LogEvent::Global(GlobalLog { level: LogLevel::Warn, message })] if *message == expected
+        ),
+        "unexpected event sequence: {captured:?}",
     );
 }

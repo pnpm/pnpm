@@ -103,20 +103,67 @@ fn remove_deletes_a_managed_node_when_the_global_bin_is_not_on_path() {
 }
 
 #[test]
-fn use_refuses_to_manage_node_when_the_global_bin_is_not_on_path() {
-    let CommandTempCwd { pacquet, root, .. } = CommandTempCwd::init();
-    let pnpm_home = root.path().join("pnpm_home");
-    std::fs::create_dir_all(&pnpm_home).unwrap();
+fn use_warns_and_continues_when_the_global_bin_is_not_on_path() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    let mut server = mockito::Server::new();
+    let version = "24.0.0-rc.4";
+    let _mocks = crate::install_runtimes::mock_node_release(&mut server, version);
 
+    let config_dir = root.path().join("config").join("pnpm");
+    std::fs::create_dir_all(&config_dir).unwrap();
+    std::fs::write(
+        config_dir.join("config.yaml"),
+        format!(
+            "storeDir: {}\ncacheDir: {}\nnodeDownloadMirrors:\n  release: '{}/'\n  rc: '{}/'\n",
+            root.path().join("store").display(),
+            root.path().join("cache").display(),
+            server.url(),
+            server.url(),
+        ),
+    )
+    .unwrap();
+    std::fs::write(workspace.join("package.json"), "{}").unwrap();
+
+    let pnpm_home = root.path().join("pnpm_home");
     let output = pacquet
+        .without_env("PNPM_AUTO_SETUP")
         .with_env("PNPM_HOME", &pnpm_home)
-        .with_args(["env", "use", "--global", "24"])
+        .with_env("XDG_STATE_HOME", root.path().join("state"))
+        .with_env("XDG_CONFIG_HOME", root.path().join("config"))
+        .with_args(["env", "use", "--global", version])
         .output()
         .expect("run pacquet env use");
 
+    let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(!output.status.success(), "stderr={stderr}");
-    assert!(stderr.contains("ERR_PNPM_GLOBAL_BIN_DIR_NOT_IN_PATH"), "{stderr}");
+    assert!(output.status.success(), "stdout={stdout}\nstderr={stderr}");
+    assert!(stdout.contains("The configured global bin directory"), "{stdout}");
+    let global_bin_dir = pnpm_home
+        .join("bin")
+        .display()
+        .to_string();
+    assert!(stdout.contains(&global_bin_dir), "{stdout}");
+    assert!(!stderr.contains("ERR_PNPM_GLOBAL_BIN_DIR_NOT_IN_PATH"), "{stderr}");
+    let node_shim = pnpm_cmd_shim::native_shim_executable_path(&pnpm_home.join("bin"), "node");
+    assert!(node_shim.is_file(), "node shim was not linked at {}", node_shim.display());
+    let pnpm_cmd_shim::ShimTarget::Installed(target) =
+        pnpm_cmd_shim::read_native_shim_target(&pnpm_home.join("bin"), "node")
+            .expect("read node shim target")
+            .expect("node shim target exists")
+    else {
+        panic!("node shim does not point to the installed runtime");
+    };
+    let target = target.canonicalize().expect("canonicalize runtime target");
+    assert!(target.is_file(), "runtime target does not exist: {}", target.display());
+    assert!(
+        target.starts_with(
+            root.path()
+                .canonicalize()
+                .expect("canonicalize test root")
+        ),
+        "runtime target {} is outside the test root",
+        target.display(),
+    );
 }
 
 #[cfg(unix)]

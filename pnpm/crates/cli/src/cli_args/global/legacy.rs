@@ -9,6 +9,7 @@
 
 use super::{
     super::reporter::EventFilter,
+    OffPathBinDir,
     check_bin_dir,
     global_dirs,
     install::GlobalInstallTarget,
@@ -336,7 +337,11 @@ pub async fn migrate_legacy_global_packages<Reporter: self::Reporter + 'static>(
     let Some(legacy) = LegacyGlobalLayout::find(&global_pkg_dir)? else {
         return Ok(());
     };
-    check_bin_dir(&global_bin_dir)?;
+    check_bin_dir::<Reporter>(
+        &global_bin_dir,
+        OffPathBinDir::Refuse,
+        base_config.pnpm_home_dir.as_deref(),
+    )?;
     fs::create_dir_all(&global_pkg_dir)
         .into_diagnostic()
         .wrap_err("create the global packages directory")?;

@@ -473,6 +473,10 @@ pub struct Config {
     /// (pnpm's `NO_GLOBAL_BIN_DIR` when absent).
     pub global_bin: Option<PathBuf>,
 
+    /// The resolved pnpm home directory from [`crate::default_pnpm_home_dir`].
+    /// Populated by [`Config::current`] alongside the global directories.
+    pub pnpm_home_dir: Option<PathBuf>,
+
     /// `globalShims`, resolved: which globally installed
     /// packages get context-aware shims and under which trust policy,
     /// keyed by package name and merged key-wise across the

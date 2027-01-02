@@ -16,6 +16,10 @@ pub(crate) use build_policy::{
 };
 pub(crate) use install::global_group_config;
 pub use legacy::migrate_legacy_global_packages;
+pub(crate) use off_path::{
+    OffPathBinDir,
+    check_bin_dir,
+};
 pub(crate) use pnpm_fs::is_subdir;
 pub(crate) use pnpm_global::scan_global_packages;
 pub use remove::{
@@ -31,6 +35,8 @@ pub use selectors::{
 };
 
 mod activation;
+mod bootstrap;
+mod off_path;
 
 use crate::{
     cli_args::add::AddRequest,
@@ -47,10 +53,7 @@ use miette::{
     Diagnostic,
     IntoDiagnostic,
 };
-use pnpm_config::{
-    Config,
-    check_global_bin_dir,
-};
+use pnpm_config::Config;
 use pnpm_global::{
     GlobalPackageInfo,
     clean_orphaned_install_dirs,
@@ -140,18 +143,28 @@ pub(crate) fn global_dirs(config: &Config) -> Result<(PathBuf, PathBuf), GlobalE
     Ok((pkg_dir, bin))
 }
 
-/// Validate the global bin dir is on `PATH` and writable, required for
-/// mutating commands. The directory is created first, so a fresh
-/// `PNPM_HOME` whose `bin` is already on `PATH` but not yet on disk
-/// works on the first global command.
-fn check_bin_dir(global_bin_dir: &Path) -> miette::Result<()> {
-    fs::create_dir_all(global_bin_dir)
-        .map_err(|error| {
-            let bin_dir = global_bin_dir.display();
-            miette::miette!("failed to create the global bin directory {bin_dir}: {error}")
-        })?;
-    check_global_bin_dir(global_bin_dir, std::env::var("PATH").ok().as_deref(), true)
-        .map_err(miette::Report::new)
+/// Options for [`handle_global_add`] beyond the packages to install.
+pub(crate) struct GlobalAddOptions<'a> {
+    pub(crate) range_spec_style: RangeSpecStyle,
+    pub(crate) supported_architectures: Option<SupportedArchitectures>,
+    pub(crate) allow_build: &'a [String],
+    pub(crate) off_path_bin_dir: OffPathBinDir,
+}
+
+async fn add_global_crates<Reporter: self::Reporter + 'static>(
+    target: &GlobalInstallTarget<'_>,
+    crates: &[CrateGroup],
+) -> miette::Result<()> {
+    for group in crates {
+        let rustup = match &group.rustup {
+            Some(request) => Some(target.install_rustup::<Reporter>(request).await?),
+            None => None,
+        };
+        for specifier in &group.crates {
+            target.add_crate::<Reporter>(specifier, rustup.as_ref()).await?;
+        }
+    }
+    Ok(())
 }
 
 /// `pnpm add -g`. Installs each group, links its bins into the global bin
@@ -160,9 +173,7 @@ pub async fn handle_global_add<Reporter: self::Reporter + 'static>(
     base_config: &'static Config,
     params: &[AddRequest],
     crates: &[CrateGroup],
-    range_spec_style: RangeSpecStyle,
-    supported_architectures: Option<SupportedArchitectures>,
-    allow_build: &[String],
+    options: GlobalAddOptions<'_>,
     cwd: &Path,
 ) -> miette::Result<()> {
     // Both of the rules below apply to what actually gets installed, so
@@ -178,7 +189,11 @@ pub async fn handle_global_add<Reporter: self::Reporter + 'static>(
     let groups = tool_install_selectors(groups);
 
     let (global_pkg_dir, global_bin_dir) = global_dirs(base_config)?;
-    check_bin_dir(&global_bin_dir)?;
+    check_bin_dir::<Reporter>(
+        &global_bin_dir,
+        options.off_path_bin_dir,
+        base_config.pnpm_home_dir.as_deref(),
+    )?;
     warn_about_legacy_global_settings::<Reporter>(base_config, &global_pkg_dir)?;
     let target = GlobalInstallTarget {
         base_config,
@@ -188,15 +203,7 @@ pub async fn handle_global_add<Reporter: self::Reporter + 'static>(
     for channel in rust_channels {
         rust::add_global_rust::<Reporter>(base_config, &global_bin_dir, channel).await?;
     }
-    for group in crates {
-        let rustup = match &group.rustup {
-            Some(request) => Some(target.install_rustup::<Reporter>(request).await?),
-            None => None,
-        };
-        for specifier in &group.crates {
-            target.add_crate::<Reporter>(specifier, rustup.as_ref()).await?;
-        }
-    }
+    add_global_crates::<Reporter>(&target, crates).await?;
     if groups.is_empty() {
         return Ok(());
     }
@@ -205,8 +212,13 @@ pub async fn handle_global_add<Reporter: self::Reporter + 'static>(
         .wrap_err("create the global packages directory")?;
     clean_orphaned_install_dirs(&global_pkg_dir);
 
-    target.add_groups::<Reporter>(&groups, range_spec_style, supported_architectures, allow_build)
-        .await
+    target.add_groups::<Reporter>(
+        &groups,
+        options.range_spec_style,
+        options.supported_architectures,
+        options.allow_build,
+    )
+    .await
 }
 
 /// `pnpm update -g`. Reinstalls each matching group (within its existing
@@ -221,7 +233,11 @@ pub async fn handle_global_update<Reporter: self::Reporter + 'static>(
     supported_architectures: Option<SupportedArchitectures>,
 ) -> miette::Result<()> {
     let (global_pkg_dir, global_bin_dir) = global_dirs(base_config)?;
-    check_bin_dir(&global_bin_dir)?;
+    check_bin_dir::<Reporter>(
+        &global_bin_dir,
+        OffPathBinDir::Refuse,
+        base_config.pnpm_home_dir.as_deref(),
+    )?;
     warn_about_legacy_global_settings::<Reporter>(base_config, &global_pkg_dir)?;
     clean_orphaned_install_dirs(&global_pkg_dir);
 
