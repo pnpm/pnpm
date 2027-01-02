@@ -334,6 +334,11 @@ pub struct WorkspaceStateSettings {
     /// has no such setting.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_scoped_optional_peers: Option<bool>,
+    /// Whether `workspace.symlinkLocalDeps` made the install ignore the
+    /// `injected` markers of `dependenciesMeta`, recorded only while it did.
+    /// pnpm v11 has no such setting.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ignore_injected_markers: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inject_workspace_packages: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

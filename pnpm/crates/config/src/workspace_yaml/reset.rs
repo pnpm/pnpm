@@ -13,7 +13,10 @@ use crate::{
     },
     naming_cases::to_camel_case,
 };
-use pnpm_workspace::VIRTUAL_STORE_FIELD_ALIASES;
+use pnpm_workspace::{
+    VIRTUAL_STORE_FIELD_ALIASES,
+    WORKSPACE_FIELD_ALIASES,
+};
 use std::path::Path;
 
 type Reset = fn(&mut Config, &Config);
@@ -46,6 +49,22 @@ fn reset_node_package_map(config: &mut Config, defaults: &Config, key: &str) -> 
     }
     if map_type {
         config.node_package_map_type = defaults.node_package_map_type;
+    }
+    true
+}
+
+/// The flat settings that a field of the `workspace` section says more than.
+fn reset_workspace_setting(config: &mut Config, defaults: &Config, key: &str) -> bool {
+    match key {
+        "injectWorkspacePackages" => {
+            config.inject_workspace_packages = defaults.inject_workspace_packages;
+            config.ignore_injected_markers = defaults.ignore_injected_markers;
+        }
+        "ignoreWorkspaceRootCheck" => {
+            config.ignore_workspace_root_check = defaults.ignore_workspace_root_check;
+            config.warn_on_add_to_workspace_root = defaults.warn_on_add_to_workspace_root;
+        }
+        _ => return false,
     }
     true
 }
@@ -259,14 +278,29 @@ impl WorkspaceSettings {
         apply_named_reset(config, defaults, (&resets, key))
     }
 
-    /// Resets every flat setting the `virtualStore` section groups.
-    fn reset_virtual_store<Sys>(config: &mut Config, defaults: &Config, base_dir: &Path)
+    /// Resets every flat setting that the section `key` groups. Any other key
+    /// goes on to [`Self::reset_aliased_setting_to_default`].
+    fn reset_section<Sys>(
+        config: &mut Config,
+        defaults: &Config,
+        key: &str,
+        base_dir: &Path,
+    ) -> bool
     where
         Sys: EnvVar + GetCurrentDir + GetHomeDir + LinkProbe,
     {
-        for (_, flat_setting) in VIRTUAL_STORE_FIELD_ALIASES {
+        let aliases = match key {
+            "virtualStore" => VIRTUAL_STORE_FIELD_ALIASES.as_slice(),
+            "workspace" => WORKSPACE_FIELD_ALIASES.as_slice(),
+            _ => {
+                return reset_workspace_setting(config, defaults, key)
+                    || Self::reset_aliased_setting_to_default(config, defaults, key);
+            }
+        };
+        for (_, flat_setting) in aliases {
             Self::reset_setting_to_default::<Sys>(config, defaults, flat_setting, base_dir);
         }
+        true
     }
 
     /// [`Self::reset_setting_to_default`] for the settings another setting
@@ -295,7 +329,6 @@ impl WorkspaceSettings {
             "lockfileDir" => reset_lockfile_dir(config, base_dir),
             "modulesDir" | "virtualStoreDir" => reanchor_lockfile_paths(config, base_dir),
             "fetch" => reset_fetch(config, defaults),
-            "virtualStore" => Self::reset_virtual_store::<Sys>(config, defaults, base_dir),
             // Derived from the virtual store directory once that is settled.
             "globalVirtualStoreDir" => {}
             "packageLock" => {
@@ -321,7 +354,7 @@ impl WorkspaceSettings {
                 config.virtual_store_only = defaults.virtual_store_only;
                 leave_virtual_store_only(config);
             }
-            _ => return Self::reset_aliased_setting_to_default(config, defaults, key),
+            _ => return Self::reset_section::<Sys>(config, defaults, key, base_dir),
         }
         true
     }

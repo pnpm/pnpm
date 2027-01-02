@@ -80,12 +80,12 @@ pub(in crate::cli_args::pipelines) fn early_starts(
     }
     projects
         .iter()
-        .filter(|project| can_start_early(project.manifest.value()))
+        .filter(|project| can_start_early(project.manifest.value(), config))
         .map(|project| project.root_dir.clone())
         .collect()
 }
 
-fn can_start_early(manifest: &serde_json::Value) -> bool {
+fn can_start_early(manifest: &serde_json::Value, config: &Config) -> bool {
     let has_preinstall = ["preinstall", "pnpm:devPreinstall"]
         .into_iter()
         .any(|script| {
@@ -94,13 +94,8 @@ fn can_start_early(manifest: &serde_json::Value) -> bool {
                 .and_then(|scripts| scripts.get(script))
                 .is_some()
         });
-    let injects = manifest
-        .get("dependenciesMeta")
-        .and_then(serde_json::Value::as_object)
-        .is_some_and(|meta| {
-            meta.values()
-                .any(|entry| entry.get("injected") == Some(&serde_json::Value::Bool(true)))
-        });
+    let injects =
+        !config.ignore_injected_markers && pnpm_package_manifest::has_injected_markers(manifest);
     let copies_a_directory = ["dependencies", "devDependencies", "optionalDependencies"]
         .into_iter()
         .filter_map(|group| manifest.get(group)?.as_object())

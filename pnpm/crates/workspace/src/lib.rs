@@ -31,6 +31,7 @@ pub use include::{
     SettingOwner,
     SettingSlot,
     VIRTUAL_STORE_FIELD_ALIASES,
+    WORKSPACE_FIELD_ALIASES,
     WorkspaceIncludes,
     WorkspaceManifestDocument,
     canonical_setting_name,

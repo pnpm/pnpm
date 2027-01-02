@@ -140,7 +140,7 @@ pub(super) fn apply_hook_delta(
     WorkspaceSettings::expand_grouped_settings_delta(&mut delta)
         .into_diagnostic()
         .wrap_err(
-            "invalid agePolicy, trustPolicy, lockfile, init, fetch, or virtualStore from updateConfig",
+            "invalid agePolicy, trustPolicy, lockfile, init, fetch, virtualStore, or workspace from updateConfig",
         )?;
     let delta = filter_hook_delta(config, delta);
     let lockfile_dir_paths_before_hook =

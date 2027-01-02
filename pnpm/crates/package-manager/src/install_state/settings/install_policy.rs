@@ -29,6 +29,7 @@ pub(super) fn install_policy_settings(
 ) -> WorkspaceStateSettings {
     WorkspaceStateSettings {
         dangerously_allow_all_builds: Some(config.dangerously_allow_all_builds),
+        ignore_injected_markers: config.ignore_injected_markers.then_some(true),
         extend_node_path: (!config.extend_node_path).then_some(false),
         node_download_mirrors: recorded_node_download_mirrors(config),
         runtime: config.skip_runtimes.then_some(false),
@@ -100,6 +101,10 @@ impl SettingsComparison<'_> {
                     recorded.tool_mirrors.as_ref(),
                     live.tool_mirrors.as_ref(),
                 ),
+            ),
+            (
+                "workspace.symlinkLocalDeps",
+                differs(recorded.ignore_injected_markers, live.ignore_injected_markers),
             ),
             ("trustLockfile", differs(recorded.trust_lockfile, live.trust_lockfile)),
         ]

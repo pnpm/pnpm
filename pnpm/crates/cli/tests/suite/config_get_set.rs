@@ -1417,3 +1417,63 @@ fn a_scalar_virtual_store_of_global_packages_grows_into_a_section() {
     );
     drop(root);
 }
+
+#[test]
+fn workspace_fields_apply_and_guard_their_flat_settings() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let path = workspace.join("pnpm-workspace.yaml");
+    let run = |args: &[&str]| {
+        pnpm_in(&workspace)
+            .with_arg("config")
+            .with_args(args)
+            .output()
+            .unwrap()
+    };
+    let set = |key: &str, value: &str| run(&["set", "--location=project", key, value]);
+    for (key, value) in [
+        ("workspace.cycles", "error"),
+        ("workspace.symlinkLocalDeps", "never"),
+        ("workspace.localResolution", "prefer"),
+        ("workspace.localResolution.transitive", "true"),
+    ] {
+        let output = set(key, value);
+        assert!(output.status.success(), "{key}: {output:?}");
+    }
+    let text = fs::read_to_string(&path).unwrap();
+    let saved: serde_json::Value = serde_saphyr::from_str(&text).unwrap();
+    assert_eq!(
+        saved,
+        serde_json::json!({"workspace": {
+            "cycles": "error",
+            "symlinkLocalDeps": "never",
+            "localResolution": {"mode": "prefer", "transitive": true},
+        }}),
+    );
+    for (key, expected) in [
+        ("linkWorkspacePackages", "deep\n"),
+        ("preferWorkspacePackages", "true\n"),
+        ("disallowWorkspaceCycles", "true\n"),
+        ("dedupeInjectedDeps", "false\n"),
+        ("workspace.localResolution.mode", "prefer\n"),
+        ("workspace.cycles", "error\n"),
+        ("workspace.addToRoot", "error\n"),
+    ] {
+        assert_eq!(String::from_utf8_lossy(&run(&["get", key]).stdout), expected, "{key}");
+    }
+    for (key, value, nested) in [
+        ("linkWorkspacePackages", "false", "workspace.localResolution"),
+        ("preferWorkspacePackages", "false", "workspace.localResolution"),
+        ("ignoreWorkspaceCycles", "true", "workspace.cycles"),
+        ("injectWorkspacePackages", "false", "workspace.symlinkLocalDeps"),
+        ("workspace.cycles", "never", "workspace"),
+        ("workspace.localResolution.mode", "explicit", "transitive"),
+    ] {
+        let refused = set(key, value);
+        assert!(!refused.status.success(), "{key}");
+        let message = String::from_utf8_lossy(&refused.stderr);
+        assert!(message.contains(nested), "{message}");
+        assert_eq!(fs::read_to_string(&path).unwrap(), text);
+    }
+    assert!(!run(&["set", "--global", "workspace.cycles", "error"]).status.success());
+    drop(root);
+}

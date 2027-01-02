@@ -31,6 +31,7 @@ use crate::{
     },
 };
 use pnpm_catalogs_types::Catalogs;
+use pnpm_config::Config;
 use pnpm_package_manifest::{
     DependencyGroup,
     PackageManifest,
@@ -292,7 +293,9 @@ async fn registry_save_specifier(
 ) -> Result<SaveSpecifier, AddError> {
     match (explicit_spec, prev_specifier) {
         (Some(spec), prev) => {
-            if let Some(specifier) = path_save_specifier(package_name, spec, manifest) {
+            if let Some(specifier) =
+                path_save_specifier(package_name, spec, manifest, inputs.add.config)
+            {
                 return Ok(specifier.into());
             }
             let names = (package_name, package_name);
@@ -504,6 +507,7 @@ pub(crate) fn path_save_specifier(
     alias: &str,
     spec: &str,
     manifest: &PackageManifest,
+    config: &Config,
 ) -> Option<String> {
     let is_path = spec.contains(['/', std::path::MAIN_SEPARATOR]) && !spec.contains(':');
     if !is_path || HostedGit::from_url(spec).is_some() {
@@ -511,7 +515,8 @@ pub(crate) fn path_save_specifier(
     }
     let wanted = WantedLocalDependency {
         bare_specifier: spec.to_string(),
-        injected: dependency_is_injected(manifest.value(), alias),
+        injected: !config.ignore_injected_markers
+            && dependency_is_injected(manifest.value(), alias),
     };
     let project_dir = manifest
         .path()

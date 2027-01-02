@@ -42,6 +42,7 @@ struct WorkspaceProjectIndex<'a> {
     /// How a dependency that does not link a directory in place reaches its
     /// project ([`pnpm_config::Config::injects_workspace_copies`]).
     unlinked_reach: Reach,
+    ignore_injected_markers: bool,
     catalogs: &'a Catalogs,
 }
 
@@ -82,6 +83,7 @@ impl<'a> WorkspaceProjectIndex<'a> {
             } else {
                 Reach::Linked
             },
+            ignore_injected_markers: check.config.ignore_injected_markers,
             catalogs: check.catalogs,
         }
     }
@@ -125,7 +127,8 @@ impl<'a> WorkspaceProjectIndex<'a> {
             .flat_map(|(alias, spec)| {
                 let wanted = WantedLocalDependency {
                     bare_specifier: spec.to_string(),
-                    injected: dependency_is_injected(manifest.value(), alias),
+                    injected: !self.ignore_injected_markers
+                        && dependency_is_injected(manifest.value(), alias),
                 };
                 self.dep_targets(dir, alias, &wanted)
             })

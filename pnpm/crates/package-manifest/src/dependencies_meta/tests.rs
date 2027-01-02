@@ -106,3 +106,34 @@ fn marks_tool_reads_the_flag() {
     assert!(!manifest.marks_tool("other"));
     assert!(!manifest.marks_tool("absent"));
 }
+
+#[test]
+fn remove_injected_markers_keeps_the_other_flags() {
+    let mut manifest = json!({
+        "name": "app",
+        "dependenciesMeta": {
+            "marked": { "injected": true },
+            "both": { "injected": true, "optional": true },
+            "off": { "injected": false },
+            "empty": {},
+        },
+    });
+    assert!(crate::has_injected_markers(&manifest));
+    crate::remove_injected_markers(&mut manifest);
+    assert!(!crate::has_injected_markers(&manifest));
+    assert_eq!(
+        manifest,
+        json!({
+            "name": "app",
+            "dependenciesMeta": {
+                "both": { "optional": true },
+                "off": { "injected": false },
+                "empty": {},
+            },
+        }),
+    );
+
+    let mut only_markers = json!({ "dependenciesMeta": { "marked": { "injected": true } } });
+    crate::remove_injected_markers(&mut only_markers);
+    assert_eq!(only_markers, json!({}));
+}

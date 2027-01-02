@@ -12,6 +12,7 @@ const UNREPORTED_SETTINGS: &[&str] = &[
     "init",
     "fetch",
     "virtualStore",
+    "workspace",
     "registries",
     "namedRegistries",
     "catalog",
@@ -93,3 +94,4 @@ mod no_proxy;
 mod side_effects_cache_exclude;
 mod side_effects_cache_key;
 mod virtual_store_section;
+mod workspace_section;

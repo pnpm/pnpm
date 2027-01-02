@@ -7,6 +7,7 @@ use super::{
     },
     settings::WorkspaceSettings,
 };
+use crate::Config;
 use pnpm_workspace::LOCKFILE_FIELD_ALIASES;
 use serde_json::{
     Map,
@@ -73,5 +74,22 @@ impl WorkspaceSettings {
         overlay_some(&mut self.git_branch_lockfile, per_branch.enabled);
         overlay_some(&mut self.merge_git_branch_lockfiles, per_branch.merge);
         overlay_some(&mut self.merge_git_branch_lockfiles_branch_pattern, per_branch.merge_on);
+    }
+
+    /// The section form turns the lockfile on, and a field it leaves out
+    /// takes its default, as in `sideEffectsCache`.
+    pub(super) fn apply_lockfile(&mut self, config: &mut Config) {
+        match self.lockfile.take() {
+            Some(LockfileSetting::Enabled(enabled)) => config.lockfile = enabled,
+            Some(LockfileSetting::Settings(settings)) => {
+                config.lockfile = true;
+                config.lockfile_include_resolution_settings = settings
+                    .include_resolution_settings
+                    .unwrap_or(false);
+                config.lockfile_integrity_target = settings.integrity_target.unwrap_or_default();
+                config.lockfile_format = settings.format.unwrap_or_default();
+            }
+            None => {}
+        }
     }
 }

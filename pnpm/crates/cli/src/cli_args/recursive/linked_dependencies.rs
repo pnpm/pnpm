@@ -79,6 +79,7 @@ impl<'p> LinkedEdgesConfig<'p> {
         LinkedEdges {
             catalogs: workspace_catalogs(config, &self.catalogs),
             rewriter: self.rewriter.as_ref(),
+            ignore_injected_markers: config.ignore_injected_markers,
             copied_graph: &self.copied_graph,
         }
     }
@@ -90,6 +91,7 @@ impl<'p> LinkedEdgesConfig<'p> {
 pub(super) struct LinkedEdges<'a, 'p> {
     catalogs: Option<WorkspaceCatalogs<'a>>,
     rewriter: Option<&'a VersionsOverrider>,
+    ignore_injected_markers: bool,
     copied_graph: &'a ProjectGraph<GraphPkg<'p>>,
 }
 
@@ -149,7 +151,8 @@ impl<'a> LinkedEdges<'a, '_> {
             .into_iter()
             .flatten()
             .filter_map(|(dep_name, spec)| {
-                let injected = dependency_is_injected(pkg.project.manifest.value(), &dep_name);
+                let injected = !self.ignore_injected_markers
+                    && dependency_is_injected(pkg.project.manifest.value(), &dep_name);
                 let resolved = resolve_catalog_spec(parent_dir, dep_name, &spec, self.catalogs);
                 let wanted =
                     WantedLocalDependency { bare_specifier: resolved.unwrap_or(spec), injected };

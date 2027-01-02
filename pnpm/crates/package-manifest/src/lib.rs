@@ -40,6 +40,10 @@ pub use build_triggers::{
     stored_requires_build_needs_manifest_check,
 };
 pub use bundled_manifest::normalize_bundled_manifest;
+pub use dependencies_meta::{
+    has_injected_markers,
+    remove_injected_markers,
+};
 pub use error::PackageManifestError;
 pub use initialization::{
     InitAuthor,

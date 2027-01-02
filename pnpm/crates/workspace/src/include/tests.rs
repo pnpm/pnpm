@@ -1582,3 +1582,15 @@ fn a_null_placeholder_field_of_a_section_claims_nothing() {
     ]);
     load(dir.path()).unwrap();
 }
+
+#[test]
+fn grouped_workspace_settings_cannot_override_another_owner() {
+    for (key, field) in crate::WORKSPACE_FIELD_ALIASES.map(|(path, key)| (key, path[0])) {
+        let dir = workspace(&[
+            ("pnpm-workspace.yaml", &format!("include:\n  ./layout.yaml: [workspace]\n{key}: 1\n")),
+            ("layout.yaml", &format!("workspace: {{{field}: 1}}\n")),
+        ]);
+        let error = load(dir.path()).unwrap_err();
+        assert!(matches!(error, IncludeError::DuplicateSetting { .. }), "{key}: {error:?}");
+    }
+}

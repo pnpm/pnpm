@@ -25,6 +25,7 @@ use super::{
     registries::RegistryEntry,
     release_policies::FetchSettings,
     virtual_store_settings::VirtualStoreSetting,
+    workspace_section::WorkspaceSectionSettings,
 };
 use crate::{
     AuditConfig,
@@ -330,6 +331,7 @@ pub struct WorkspaceSettings {
     pub side_effects_cache_readonly: Option<bool>,
     pub fetch: Option<FetchSettings>,
     pub virtual_store: Option<VirtualStoreSetting>,
+    pub workspace: Option<WorkspaceSectionSettings>,
     pub fetch_retries: Option<u32>,
     pub fetch_retry_factor: Option<u32>,
     pub fetch_retry_mintimeout: Option<u64>,

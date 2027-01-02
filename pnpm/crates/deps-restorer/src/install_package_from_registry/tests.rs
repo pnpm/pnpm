@@ -79,6 +79,8 @@ fn create_config(
         color: Default::default(),
         embed_readme: false,
         ignore_workspace_root_check: false,
+        warn_on_add_to_workspace_root: false,
+        ignore_injected_markers: false,
         optional: true,
         package_lock: true,
         pending: false,

@@ -30,6 +30,10 @@ use crate::{
             resolve_bool_override,
         },
         recursive,
+        reporter::{
+            ReporterType,
+            reporter_emit,
+        },
         supported_architectures::SupportedArchitecturesArgs,
         workspace_option::workspace_link_root,
     },
@@ -54,6 +58,11 @@ use pnpm_package_manifest::{
     PROJECT_MANIFEST_BASENAMES,
 };
 use pnpm_registry::RangeSpecStyle;
+use pnpm_reporter::{
+    GlobalLog,
+    LogEvent,
+    LogLevel,
+};
 use pnpm_resolving_parse_wanted_dependency::parse_wanted_dependency;
 use pnpm_resolving_resolver_base::WorkspacePackages;
 use std::{
@@ -272,6 +281,7 @@ impl AddArgs {
         config: &Config,
         dir: &Path,
         cli_dir: &Path,
+        reporter: ReporterType,
     ) -> miette::Result<()> {
         if config.recursive
             || config.workspace_root
@@ -290,13 +300,14 @@ impl AddArgs {
         if is_uninitialized_workspace_project_dir(config, dir, cli_dir, patterns.as_deref())? {
             return Err(AddError::AddingToRootFromUninitializedProject.into());
         }
-        if patterns
-            .as_ref()
-            .is_some_and(|patterns| patterns.len() > 1)
-        {
-            return Err(AddError::AddingToRoot.into());
+        if patterns.is_none_or(|patterns| patterns.len() <= 1) {
+            return Ok(());
         }
-        Ok(())
+        if config.warn_on_add_to_workspace_root && !self.target.no_ignore_workspace_root_check {
+            warn_adding_to_root(reporter);
+            return Ok(());
+        }
+        Err(AddError::AddingToRoot.into())
     }
 
     pub(crate) fn apply_cli_config(&self, config: &mut Config) {
@@ -399,6 +410,13 @@ impl AddArgs {
             })
             .transpose()
     }
+}
+
+fn warn_adding_to_root(reporter: ReporterType) {
+    reporter_emit(reporter)(&LogEvent::Global(GlobalLog {
+        level: LogLevel::Warn,
+        message: "Adding the dependency to the workspace root. To add it to the root without this warning, use the -w flag (or --workspace-root).".to_string(),
+    }));
 }
 
 /// The `workspace:` requests `--workspace` resolves in place of the

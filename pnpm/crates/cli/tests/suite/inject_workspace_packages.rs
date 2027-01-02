@@ -14,6 +14,7 @@ mod edited_manifest;
 mod hardlink_refresh;
 mod outside_publish_directory;
 mod relative_peers;
+mod symlink_local_deps;
 
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;

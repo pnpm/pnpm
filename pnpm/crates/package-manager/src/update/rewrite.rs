@@ -46,10 +46,7 @@ use pnpm_engine_runtime_node_resolver::{
     parse_node_specifier,
 };
 use pnpm_lockfile_preferred_versions::get_version_selector_type;
-use pnpm_package_manifest::{
-    DependencyGroup,
-    PackageManifest,
-};
+use pnpm_package_manifest::DependencyGroup;
 use pnpm_registry::RangeSpecStyle;
 use pnpm_reporter::Reporter;
 use pnpm_resolving_deps_resolver::real_package_name_of;
@@ -141,7 +138,7 @@ pub(super) async fn matched_direct_rewrite<Reporter: self::Reporter>(
             requested.as_deref(),
         );
     }
-    if let Some(rewrite) = path_rewrite(inputs.rewrite_ctx.manifest, name, requested.as_deref()) {
+    if let Some(rewrite) = path_rewrite(inputs.rewrite_ctx, name, requested.as_deref()) {
         return Ok(rewrite);
     }
     saved_direct_rewrite::<Reporter>(scope, plan, inputs, declared, requested).await
@@ -195,11 +192,12 @@ async fn saved_direct_rewrite<Reporter: self::Reporter>(
 }
 /// A `<name>@<path>` selector writes the path under its local protocol.
 fn path_rewrite(
-    manifest: &PackageManifest,
+    rewrite_ctx: &LatestRewriteCtx<'_, '_>,
     name: &str,
     requested: Option<&str>,
 ) -> Option<MatchedRewrite> {
-    let specifier = crate::add::path_save_specifier(name, requested?, manifest)?;
+    let LatestRewriteCtx { manifest, config, .. } = rewrite_ctx;
+    let specifier = crate::add::path_save_specifier(name, requested?, manifest, config)?;
     Some(MatchedRewrite::Target(Some(specifier)))
 }
 /// The rewrite an update that does not save performs. A `catalog:` reference

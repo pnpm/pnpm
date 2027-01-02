@@ -7,6 +7,7 @@ use pnpm_config::{
     Config,
     DEFAULT_JSR_REGISTRY,
     GLOBAL_CONFIG_YAML_FILENAME,
+    WorkspaceSectionSettings,
     config_types,
     naming_cases,
     property_path,
@@ -322,6 +323,13 @@ fn lookup_by_property_path(config: &Config, property_path: &str) -> Result<Value
     {
         let section = grouped_lockfile_section(&record);
         record.insert("lockfile".to_string(), section);
+    }
+    if let [Segment::Key(root), ..] = &segments[..]
+        && root == "workspace"
+    {
+        let section = WorkspaceSectionSettings::from_resolved(config);
+        let section = serde_json::to_value(section).expect("the section serializes to JSON");
+        record.insert("workspace".to_string(), section);
     }
     let record = Value::Object(record);
     if segments.is_empty() {
