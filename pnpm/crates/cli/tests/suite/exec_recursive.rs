@@ -802,6 +802,50 @@ fn recursive_exec_no_bail_runs_all_then_fails() {
     drop(root);
 }
 
+/// The error of a failed exec, with the line wrapping of the report undone.
+fn exec_failure(pacquet: Command, args: &[&str]) -> String {
+    let output = pacquet
+        .with_args(args)
+        .output()
+        .expect("spawn pacquet exec");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    eprintln!("STDERR:\n{stderr}\n");
+    assert!(!output.status.success(), "a failing command must surface a non-zero exit");
+    stderr
+        .replace('│', " ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+#[test]
+fn recursive_exec_reports_why_the_first_project_failed() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    write_workspace(&workspace, &["project-1"]);
+
+    let stderr = exec_failure(pacquet, &["--filter", "project-1", "exec", "no-such-command"]);
+    assert!(stderr.contains("ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL"));
+    assert!(stderr.contains(r#"project-1: Command "no-such-command" not found"#));
+
+    drop(root);
+}
+
+#[test]
+fn recursive_exec_no_bail_reports_why_each_project_failed() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    write_workspace(&workspace, &["project-1", "project-2", "project-3"]);
+
+    let script = "process.exit(process.cwd().endsWith('2') ? 0 : 3)";
+    let stderr = exec_failure(pacquet, &["-r", "exec", "--no-bail", "node", "-e", script]);
+    assert!(stderr.contains("ERR_PNPM_RECURSIVE_FAIL"));
+    assert!(stderr.contains("failed in 2 packages"));
+    assert!(stderr.contains("project-1: command failed with exit code 3"));
+    assert!(stderr.contains("project-3: command failed with exit code 3"));
+    assert!(!stderr.contains("project-2"));
+
+    drop(root);
+}
+
 /// With one workspace task in flight, execution stops at the first failing
 /// project, so at least one project never runs.
 #[test]

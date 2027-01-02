@@ -11,7 +11,6 @@ use crate::cli_args::{
     recursive::{
         ExecutionStatus,
         Status,
-        count_failures,
         filtered_projects_dependencies,
         write_recursive_summary,
     },
@@ -204,13 +203,25 @@ pub(super) fn report_recursive_outcome(
         write_recursive_summary(workspace_root, result)?;
     }
     if let Some(prefix) = bail_prefix {
-        return Err(RecursiveExecError::RecursiveExecFirstFail { prefix }.into());
+        let failure = describe_failure(&prefix, &result[&prefix]);
+        return Err(RecursiveExecError::RecursiveExecFirstFail { failure }.into());
     }
-    let failures = count_failures(result);
-    if failures > 0 {
-        return Err(RecursiveExecError::RecursiveFail { count: failures }.into());
+    let failures: Vec<String> = result
+        .iter()
+        .filter(|(_, execution)| execution.status == Status::Failure)
+        .map(|(prefix, execution)| describe_failure(prefix, execution))
+        .collect();
+    if !failures.is_empty() {
+        return Err(RecursiveExecError::RecursiveFail { failures }.into());
     }
     Ok(())
+}
+
+fn describe_failure(prefix: &str, execution: &ExecutionStatus) -> String {
+    match &execution.message {
+        Some(message) => format!("{prefix}: {message}"),
+        None => prefix.to_owned(),
+    }
 }
 
 pub(super) fn project_dep_path(root: &Path, dir: &Path, show_prefix: bool) -> Option<String> {
