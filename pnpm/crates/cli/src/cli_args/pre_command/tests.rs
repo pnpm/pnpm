@@ -683,7 +683,7 @@ fn install_preview_switches_without_recording_the_pin() {
     let root = TempDir::new().expect("tmp dir");
     write_dev_engine_manifest(root.path(), "99.0.0");
     let invocation = Invocation {
-        entry_point: EntryPoint::InstallPreview,
+        entry_point: EntryPoint::ReadOnly,
         command: Some("install".to_string()),
         ..pre_command_input(root.path())
     };

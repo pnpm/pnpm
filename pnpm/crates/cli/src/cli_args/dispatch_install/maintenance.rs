@@ -25,6 +25,7 @@ use super::super::{
         PermissionsArgs,
         PermissionsCommand,
         render_permissions,
+        render_permissions_json,
     },
     pipelines::{
         DedupePipeline,
@@ -57,6 +58,7 @@ use crate::cli_args::{
     },
 };
 use miette::Context;
+use pnpm_env_installer::ConfigDepsInstallMode;
 
 pub(in super::super) fn deploy<'a>(
     ctx: &RunCtx<'a>,
@@ -296,9 +298,7 @@ pub(in super::super) fn permissions<'a>(
         Some(PermissionsCommand::Approve(args)) => approve(ctx, args),
         Some(PermissionsCommand::List(args)) => Ok(list_permissions(ctx, args)),
         Some(PermissionsCommand::Check) => Ok(check_permissions(ctx)),
-        None => {
-            Ok(list_permissions(ctx, ListArgs { capabilities: Vec::new(), statuses: Vec::new() }))
-        }
+        None => Ok(list_permissions(ctx, ListArgs::default())),
     }
 }
 
@@ -324,12 +324,25 @@ fn check_permissions<'a>(ctx: &RunCtx<'a>) -> CommandFuture<'a> {
 }
 
 fn list_permissions<'a>(ctx: &RunCtx<'a>, args: ListArgs) -> CommandFuture<'a> {
-    let config = ctx.prepared_config();
+    let load_config = ctx.loaders.config;
+    let dir = ctx.locations.dir;
     let manifest_path = ctx.locations.manifest_path;
+    let manifest_dir = manifest_path.parent().unwrap_or(dir);
     Box::pin(async move {
-        let config = installed_project_config(config.await?, manifest_path);
-        let selection = CapabilitySelection::of(&args.capabilities);
-        pnpm_diagnostics::print!("{}", render_permissions(config, &selection, &args.statuses)?);
+        let config = load_config()?;
+        let mode = if args.json {
+            ConfigDepsInstallMode::Preview
+        } else {
+            ConfigDepsInstallMode::Bootstrap
+        };
+        Box::pin(crate::config_deps::prepare_config::<CliReporter>(config, dir, mode)).await?;
+        let config = installed_project_config(config, manifest_path);
+        if args.json {
+            pnpm_diagnostics::println!("{}", render_permissions_json(config, manifest_dir, &args)?);
+        } else {
+            let selection = CapabilitySelection::of(&args.capabilities);
+            pnpm_diagnostics::print!("{}", render_permissions(config, &selection, &args.statuses)?);
+        }
         Ok(())
     })
 }

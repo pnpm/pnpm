@@ -190,7 +190,7 @@ fn decide_switch_or_record(
         return Ok(PinDecision::Nothing);
     };
     if target.switches_away_from(pin.running_version) {
-        if invocation.entry_point == EntryPoint::InstallPreview
+        if invocation.entry_point == EntryPoint::ReadOnly
             && let SwitchSource::Resolve {
                 env_root,
                 frozen_lockfile: false,
@@ -216,7 +216,7 @@ fn decide_record(
     root_manifest: &Value,
     on_fail: PmOnFail,
 ) -> PinDecision {
-    if invocation.entry_point == EntryPoint::InstallPreview {
+    if invocation.entry_point == EntryPoint::ReadOnly {
         return PinDecision::Nothing;
     }
     let keep_locked_range_version = invocation.entry_point != EntryPoint::SelfUpdate;

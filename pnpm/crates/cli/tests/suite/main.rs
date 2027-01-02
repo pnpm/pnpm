@@ -170,6 +170,7 @@ mod patched_engines;
 mod peer_convergence;
 mod peer_error_output;
 mod peers;
+mod permissions;
 mod ping;
 mod pinned_pnpm_locks;
 mod pipeline_cache;

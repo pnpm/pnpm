@@ -565,6 +565,7 @@ impl CliCommand {
             CliCommand::List(args) | CliCommand::Ll(args) => args.output.json,
             CliCommand::Outdated(args) => args.uses_json_output(),
             CliCommand::Peers(args) => args.json,
+            CliCommand::Permissions(args) => args.lists_json(),
             CliCommand::Why(args) => args.output.json,
             _ => false,
         }

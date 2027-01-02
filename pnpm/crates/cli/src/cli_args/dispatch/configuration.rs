@@ -43,6 +43,7 @@ use pnpm_config::{
     default_pnpm_home_dir,
 };
 use pnpm_default_reporter::SummaryScope;
+use pnpm_env_installer::ConfigDepsInstallMode;
 use pnpm_hooks::PnpmfileHooks;
 use std::{
     path::{
@@ -362,7 +363,7 @@ pub(in super::super) async fn apply_update_config(
     config: &mut Config,
     dir: &Path,
 ) -> miette::Result<Vec<Arc<dyn PnpmfileHooks>>> {
-    prepare_config::<CliReporter>(config, dir).await
+    prepare_config::<CliReporter>(config, dir, ConfigDepsInstallMode::Bootstrap).await
 }
 
 /// Apply `updateConfig` hooks from the global pnpmfile (or the global packages

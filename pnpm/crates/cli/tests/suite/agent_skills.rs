@@ -267,6 +267,35 @@ fn a_bare_denial_withdraws_a_build_grant_next_to_rediscovered_skills() {
 }
 
 #[test]
+fn listing_a_deferred_build_and_skills_leaves_the_install_untouched() {
+    let (harness, workspace) = project(BUILD_PACKAGE, "");
+    pnpm(&workspace)
+        .with_args(["install", "--ignore-scripts"])
+        .assert()
+        .success();
+
+    let policy = workspace.join("pnpm-workspace.yaml");
+    let modules = workspace.join("node_modules/.modules.yaml");
+    let before = [fs::read(&policy).unwrap(), fs::read(&modules).unwrap()];
+    let output = output_of(
+        pnpm(&workspace)
+            .with_env("CI", "false")
+            .with_args(["permissions", "list", "--json", "--status=pending"]),
+    );
+    let report: serde_json::Value = serde_json::from_str(&output).unwrap();
+    assert_eq!(
+        report["pending"],
+        serde_json::json!([
+            {"selector":BUILD_PACKAGE, "capability":"build"},
+            {"selector":BUILD_PACKAGE, "capability":"skills"}
+        ]),
+    );
+    assert_eq!([fs::read(policy).unwrap(), fs::read(modules).unwrap()], before);
+    assert!(!workspace.join(LINK).exists());
+    drop(harness);
+}
+
+#[test]
 fn a_bare_denial_covers_undecided_skills_next_to_a_deferred_build() {
     let (harness, workspace) = project(
         BUILD_PACKAGE,

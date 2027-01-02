@@ -89,7 +89,7 @@ pub fn load_before_packing_hooks(
         .collect())
 }
 
-/// Install the project's `configDependencies` and apply the `updateConfig`
+/// Prepare the project's `configDependencies` and apply the `updateConfig`
 /// pnpmfile hooks to `config`, returning the loaded hook objects. `dir` is
 /// the command's working directory; the config root is derived from it the
 /// same way the install family derives it.
@@ -101,15 +101,11 @@ pub fn load_before_packing_hooks(
 pub async fn prepare_config<Reporter: self::Reporter>(
     config: &mut Config,
     dir: &Path,
+    mode: pnpm_env_installer::ConfigDepsInstallMode,
 ) -> Result<Vec<Arc<dyn PnpmfileHooks>>> {
     let config_root = config.root_project_manifest_dir(dir).to_path_buf();
-    install_config_deps::<Reporter>(
-        config,
-        &config_root,
-        config.frozen_lockfile.unwrap_or(false),
-        pnpm_env_installer::ConfigDepsInstallMode::Bootstrap,
-    )
-    .await?;
+    let frozen = config.frozen_lockfile.unwrap_or(false);
+    install_config_deps::<Reporter>(config, &config_root, frozen, mode).await?;
     apply_config_dependency_settings(config)?;
     run_update_config_hooks::<Reporter>(config, &config_root).await
 }

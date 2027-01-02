@@ -89,6 +89,7 @@ use crate::{
 };
 use clap::CommandFactory;
 use pnpm_config::Config;
+use pnpm_env_installer::ConfigDepsInstallMode;
 
 #[expect(
     clippy::unnecessary_wraps,
@@ -288,7 +289,7 @@ pub(super) fn pack<'a>(ctx: &RunCtx<'a>, args: PackArgs) -> miette::Result<Comma
     let reporter_flags = ctx.reporter_flags;
     Ok(Box::pin(async move {
         let hooks = if args.json {
-            prepare_config::<PackJsonReporter>(config, dir).await?
+            prepare_config::<PackJsonReporter>(config, dir, ConfigDepsInstallMode::Bootstrap).await?
         } else {
             apply_update_config(config, dir).await?
         };
@@ -330,7 +331,8 @@ pub(super) fn publish<'a>(
         config: &mut Config,
         recursive: bool,
     ) -> miette::Result<()> {
-        let hooks = prepare_config::<Reporter>(config, dir).await?;
+        let hooks =
+            prepare_config::<Reporter>(config, dir, ConfigDepsInstallMode::Bootstrap).await?;
         args.run::<Reporter>(dir, config, recursive, hooks).await
     }
     if args.flags.output.json {
@@ -364,7 +366,7 @@ pub(super) fn stage<'a>(
             .first()
             .is_some_and(|subcommand| subcommand == "publish")
         {
-            prepare_config::<Reporter>(config, dir).await?
+            prepare_config::<Reporter>(config, dir, ConfigDepsInstallMode::Bootstrap).await?
         } else {
             Vec::new()
         };

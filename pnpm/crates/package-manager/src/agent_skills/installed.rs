@@ -237,41 +237,49 @@ pub fn skill_approval_options(
     config: &Config,
     manifest_dir: &Path,
 ) -> Result<SkillApprovalOptions, SkillApprovalError> {
-    let workspace_root = crate::install::lockfile_root_dir(config, manifest_dir)
-        .map_err(SkillApprovalError::FindWorkspaceDir)?;
     let Some(modules) = pnpm_modules_yaml::read_modules_manifest::<Host>(&config.modules_dir)
         .map_err(SkillApprovalError::ReadModules)?
     else {
         return Ok(SkillApprovalOptions::default());
     };
-    let loaded;
-    let lockfile = {
-        loaded = Lockfile::load_current_from_install_state_dir(&config.install_state_dir)
-            .map_err(SkillApprovalError::LoadLockfile)?;
-        let Some(lockfile) = loaded.as_ref() else {
-            return Ok(SkillApprovalOptions::default());
-        };
-        lockfile
+    let Some(lockfile) = Lockfile::load_current_from_install_state_dir(&config.install_state_dir)
+        .map_err(SkillApprovalError::LoadLockfile)?
+    else {
+        return Ok(SkillApprovalOptions::default());
     };
-    let target_root =
-        config.agent_skills_target_root.clone().unwrap_or_else(|| workspace_root.clone());
-    let sources = discover_skill_sources(&SyncAgentSkills {
-        config,
-        workspace_root: &workspace_root,
-        lockfile,
-        included: modules.included,
-        linked: &[],
-        agent_dir: agent_skills_dir_from_env(),
-        target_root: &target_root,
-        hoisted_locations: modules.hoisted_locations.as_ref(),
-    });
-    let policy =
-        SkillsPolicy::from_approvals(&config.allow_skills).map_err(SkillApprovalError::Policy)?;
-    let (pending, _) = decide_sources(sources, &policy);
-    Ok(SkillApprovalOptions {
-        skills_by_key: pending_skills_by_key(pending),
-        detected_dirs: detected_agent_dirs(&target_root),
-    })
+    SkillApprovalOptions::from_installed(config, manifest_dir, &modules, &lockfile)
+}
+
+impl SkillApprovalOptions {
+    /// Discover skills using the same installed state as the pending build checks.
+    pub fn from_installed(
+        config: &Config,
+        manifest_dir: &Path,
+        modules: &Modules,
+        lockfile: &Lockfile,
+    ) -> Result<Self, SkillApprovalError> {
+        let workspace_root = crate::install::lockfile_root_dir(config, manifest_dir)
+            .map_err(SkillApprovalError::FindWorkspaceDir)?;
+        let target_root =
+            config.agent_skills_target_root.clone().unwrap_or_else(|| workspace_root.clone());
+        let sources = discover_skill_sources(&SyncAgentSkills {
+            config,
+            workspace_root: &workspace_root,
+            lockfile,
+            included: modules.included,
+            linked: &[],
+            agent_dir: agent_skills_dir_from_env(),
+            target_root: &target_root,
+            hoisted_locations: modules.hoisted_locations.as_ref(),
+        });
+        let policy =
+            SkillsPolicy::from_approvals(&config.allow_skills).map_err(SkillApprovalError::Policy)?;
+        let (pending, _) = decide_sources(sources, &policy);
+        Ok(SkillApprovalOptions {
+            skills_by_key: pending_skills_by_key(pending),
+            detected_dirs: detected_agent_dirs(&target_root),
+        })
+    }
 }
 
 fn pending_skills_by_key(pending: Vec<SkillSource>) -> BTreeMap<String, Vec<String>> {

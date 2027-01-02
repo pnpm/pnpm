@@ -34,10 +34,7 @@ use derive_more::{
     Display,
     Error,
 };
-use miette::{
-    Diagnostic,
-    IntoDiagnostic,
-};
+use miette::Diagnostic;
 use pnpm_config::{
     Config,
     PermissionCapability,
@@ -207,7 +204,7 @@ fn retain_builds(
     config: &Config,
     retain_decision: impl Fn(Option<bool>) -> bool,
 ) -> miette::Result<()> {
-    let policy = AllowBuildPolicy::from_config(config).into_diagnostic()?;
+    let policy = AllowBuildPolicy::from_config(config)?;
     let mut undecided_by_key: HashMap<String, bool> = HashMap::new();
     let ignored = modules
         .iter()

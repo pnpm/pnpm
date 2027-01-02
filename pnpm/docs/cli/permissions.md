@@ -84,6 +84,49 @@ Alias: `pnpm permissions`, `pnpm permissions ls`
 
 List the granted and denied permissions, and the packages awaiting approval.
 
+#### --json
+
+Print one JSON object with the recorded decisions and the requests that
+still need a decision. Listing permissions never prompts for approval or
+changes your decisions.
+
+```sh
+pnpm permissions list --json
+```
+
+```json
+{
+  "schemaVersion": 1,
+  "granted": [
+    { "selector": "example-tools", "capability": "skills", "skills": ["guide"] }
+  ],
+  "denied": [
+    { "selector": "example-tools", "capability": "build" }
+  ],
+  "pending": [
+    { "selector": "example-addon", "capability": "build" },
+    { "selector": "example-addon", "capability": "skills" }
+  ]
+}
+```
+
+Each row describes one capability. A `skills` array lists the selected
+skills. A grant for `skills` without that array covers every skill the
+package ships. The `selector` is the package name or rule. It is `null`
+when pnpm hides a selector, for example when a URL contains credentials.
+
+Use `--status=pending` to find requests that still need approval. The JSON
+list includes builds deferred by `--ignore-scripts` and excludes approved
+builds waiting to run. With a separate lockfile per project, run the command
+in the project you want to check. Filters leave excluded arrays empty.
+
+The command exits with code 0 even when requests are pending. Warnings and
+reporter events go to stderr, including with `--reporter=ndjson`. A listing
+failure exits with a nonzero status and prints an `error` object with
+`code` and `message` to stdout. Argument and startup errors can appear on
+stderr before listing starts. If configuration dependencies are missing,
+run `pnpm install` first.
+
 #### --capability
 
 Added in: v12.30.0
