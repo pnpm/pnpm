@@ -18,6 +18,7 @@ use command_extra::CommandExtra;
 use pnpm_testing_utils_registry::{
     bin::CommandTempCwd,
     command_env::CommandTestExt,
+    diagnostics::assert_diagnostic_contains,
 };
 use serde_json::{
     Value,
@@ -802,20 +803,15 @@ fn recursive_exec_no_bail_runs_all_then_fails() {
     drop(root);
 }
 
-/// The error of a failed exec, with the line wrapping of the report undone.
 fn exec_failure(pacquet: Command, args: &[&str]) -> String {
     let output = pacquet
         .with_args(args)
         .output()
         .expect("spawn pacquet exec");
-    let stderr = String::from_utf8_lossy(&output.stderr);
+    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
     eprintln!("STDERR:\n{stderr}\n");
     assert!(!output.status.success(), "a failing command must surface a non-zero exit");
     stderr
-        .replace('│', " ")
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 #[test]
@@ -824,8 +820,8 @@ fn recursive_exec_reports_why_the_first_project_failed() {
     write_workspace(&workspace, &["project-1"]);
 
     let stderr = exec_failure(pacquet, &["--filter", "project-1", "exec", "no-such-command"]);
-    assert!(stderr.contains("ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL"));
-    assert!(stderr.contains(r#"project-1: Command "no-such-command" not found"#));
+    assert_diagnostic_contains(&stderr, "ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL");
+    assert_diagnostic_contains(&stderr, r#"project-1: Command "no-such-command" not found"#);
 
     drop(root);
 }
@@ -837,10 +833,10 @@ fn recursive_exec_no_bail_reports_why_each_project_failed() {
 
     let script = "process.exit(process.cwd().endsWith('2') ? 0 : 3)";
     let stderr = exec_failure(pacquet, &["-r", "exec", "--no-bail", "node", "-e", script]);
-    assert!(stderr.contains("ERR_PNPM_RECURSIVE_FAIL"));
-    assert!(stderr.contains("failed in 2 packages"));
-    assert!(stderr.contains("project-1: command failed with exit code 3"));
-    assert!(stderr.contains("project-3: command failed with exit code 3"));
+    assert_diagnostic_contains(&stderr, "ERR_PNPM_RECURSIVE_FAIL");
+    assert_diagnostic_contains(&stderr, "failed in 2 packages");
+    assert_diagnostic_contains(&stderr, "project-1: command failed with exit code 3");
+    assert_diagnostic_contains(&stderr, "project-3: command failed with exit code 3");
     assert!(!stderr.contains("project-2"));
 
     drop(root);
