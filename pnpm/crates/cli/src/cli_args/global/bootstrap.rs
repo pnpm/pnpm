@@ -43,7 +43,9 @@ pub(super) fn setup_global_pnpm(
         );
     };
     let pnpm_bin_dir = pnpm_home.join("bin");
-    if global_bin_dir != pnpm_bin_dir {
+    let same_bin_dir = global_bin_dir == pnpm_bin_dir
+        || same_file::is_same_file(global_bin_dir, &pnpm_bin_dir).unwrap_or(false);
+    if !same_bin_dir {
         return Err(format!(
             r#"Skipped automatic setup because the global bin directory "{}" is not the pnpm home bin directory "{}". Add the global bin directory to PATH manually."#,
             global_bin_dir.display(),

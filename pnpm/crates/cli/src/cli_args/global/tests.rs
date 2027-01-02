@@ -1228,3 +1228,50 @@ fn custom_global_bin_dir_skips_auto_setup_with_warning() {
         "unexpected event sequence: {captured:?}",
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn symlinked_global_bin_dir_matches_the_pnpm_home_bin_dir() {
+    static EVENTS: std::sync::Mutex<Vec<LogEvent>> = std::sync::Mutex::new(Vec::new());
+    EVENTS.lock().unwrap().clear();
+
+    struct RecordingReporter;
+    impl Reporter for RecordingReporter {
+        fn emit(event: &LogEvent) {
+            EVENTS
+                .lock()
+                .unwrap()
+                .push(event.clone());
+        }
+    }
+
+    let dir = tempfile::tempdir().expect("create temp directory");
+    let real_home = dir.path().join("real-home");
+    let bin_dir = real_home.join("bin");
+    fs::create_dir_all(&bin_dir).expect("create real global bin directory");
+    fs::write(bin_dir.join("pnpm"), "").expect("create global pnpm");
+    let linked_home = dir.path().join("linked-home");
+    std::os::unix::fs::symlink(&real_home, &linked_home).expect("link pnpm home");
+    let hint = r#"Run "pnpm setup" to create it automatically."#;
+
+    handle_off_path_with::<RecordingReporter>(
+        &bin_dir,
+        hint,
+        Some(&linked_home),
+        AutoSetup::Enabled,
+        bootstrap::setup_global_pnpm,
+    );
+
+    let captured = EVENTS.lock().unwrap();
+    let expected = format!(
+        r#"The configured global bin directory "{}" is not in PATH. Add it to PATH. {hint} Set PNPM_AUTO_SETUP=1 to let pnpm run setup automatically."#,
+        bin_dir.display(),
+    );
+    assert!(
+        matches!(
+            captured.as_slice(),
+            [LogEvent::Global(GlobalLog { level: LogLevel::Warn, message })] if *message == expected
+        ),
+        "unexpected event sequence: {captured:?}",
+    );
+}
