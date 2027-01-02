@@ -155,13 +155,6 @@ pub(crate) fn decide_catalog_outcome(
         if let CatalogResolutionResult::Found(found) = target
             && found.resolution.catalog_name != requested
         {
-            // The reference names a catalog, so there is no direct version to warn about.
-            if catalog_mode == CatalogMode::Manual {
-                return Ok(CatalogDecisionOutcome {
-                    decision: CatalogDecision::KeepDirect,
-                    warning: None,
-                });
-            }
             return catalog_mismatch(catalog_mode, dep, prefix, &found.resolution.specifier);
         }
         return Ok(CatalogDecisionOutcome {
@@ -237,6 +230,10 @@ fn catalog_mismatch(
             catalog_dep: format!("{}@{entry}", dep.alias),
             wanted_dep: format!("{}@{}", dep.alias, dep.bare_specifier),
         }),
+        // A reference to another catalog is no direct version to warn about.
+        CatalogMode::Manual if parse_catalog_protocol(dep.bare_specifier).is_some() => {
+            Ok(CatalogDecisionOutcome { decision: CatalogDecision::KeepDirect, warning: None })
+        }
         // Manual mode gets here only when a catalog to save to was given.
         CatalogMode::Prefer | CatalogMode::Manual => Ok(CatalogDecisionOutcome {
             decision: CatalogDecision::KeepDirect,
