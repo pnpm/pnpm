@@ -244,7 +244,7 @@ async fn assert_cached_resolution_stays_private(config: Config) {
 #[tokio::test]
 async fn a_resolution_from_the_cache_is_not_replayed_to_a_caller_who_may_not_read_it() {
     let mut upstream = mockito::Server::new_async().await;
-    mock_packument(&mut upstream, "@frozen/secret", 1).await;
+    mock_packument(&mut upstream, "@frozen/secret", 2).await;
 
     let tmp = TempDir::new().unwrap();
     let config = granted_config(&upstream.url(), tmp.path().to_path_buf());

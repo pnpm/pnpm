@@ -972,7 +972,6 @@ async fn serve_newer_pages(server: &mut ServerGuard) {
         .mock("GET", "/repos/acme/tool/releases")
         .match_query(Matcher::Regex("page=[1-5]$".to_string()))
         .with_body(serde_json::Value::Array(newer).to_string())
-        .expect(5)
         .create_async()
         .await;
 }

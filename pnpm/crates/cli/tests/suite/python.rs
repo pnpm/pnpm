@@ -125,6 +125,19 @@ async fn serve_files(
     versions: &[(&str, Vec<u8>, Option<&str>)],
     authorization: Option<&str>,
 ) -> Vec<mockito::Mock> {
+    let (mut mocks, index) = serve_downloads(server, name, versions, authorization).await;
+    mocks.push(index.expect_at_least(1).create_async().await);
+    mocks
+}
+
+/// Serves the archives of `versions` and returns their mocks with the one of
+/// the index page that lists them, which the caller creates.
+async fn serve_downloads(
+    server: &mut mockito::ServerGuard,
+    name: &str,
+    versions: &[(&str, Vec<u8>, Option<&str>)],
+    authorization: Option<&str>,
+) -> (Vec<mockito::Mock>, mockito::Mock) {
     let mut mocks = Vec::new();
     let mut files = Vec::new();
     for (version, archive, requires_python) in versions {
@@ -140,25 +153,20 @@ async fn serve_files(
                 .await,
         );
     }
-    mocks.push(
-        server
-            .mock("GET", format!("/simple/{name}/").as_str())
-            .match_header(
-                "authorization",
-                authorization.map_or(mockito::Matcher::Missing, |value| {
-                    mockito::Matcher::Exact(value.to_string())
-                }),
-            )
-            .match_header("accept", "application/vnd.pypi.simple.v1+json")
-            .with_header("content-type", "application/vnd.pypi.simple.v1+json")
-            .with_body(
-                json!({"meta": {"api-version": "1.0"}, "name": name, "files": files}).to_string(),
-            )
-            .expect_at_least(1)
-            .create_async()
-            .await,
-    );
-    mocks
+    let index = server
+        .mock("GET", format!("/simple/{name}/").as_str())
+        .match_header(
+            "authorization",
+            authorization.map_or(mockito::Matcher::Missing, |value| {
+                mockito::Matcher::Exact(value.to_string())
+            }),
+        )
+        .match_header("accept", "application/vnd.pypi.simple.v1+json")
+        .with_header("content-type", "application/vnd.pypi.simple.v1+json")
+        .with_body(
+            json!({"meta": {"api-version": "1.0"}, "name": name, "files": files}).to_string(),
+        );
+    (mocks, index)
 }
 
 fn project(root: &Path, index: &str, dependencies: &[&str]) {

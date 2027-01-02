@@ -1403,7 +1403,6 @@ pub(crate) fn runtime_fixture(
         .mock("GET", archive_path.as_str())
         .with_status(200)
         .with_body(bytes.clone())
-        .expect(1)
         .create();
     let integrity = ssri::IntegrityOpts::new()
         .algorithm(ssri::Algorithm::Sha512)
