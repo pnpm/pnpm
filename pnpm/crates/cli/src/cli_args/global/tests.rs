@@ -1,12 +1,14 @@
 use super::{
-    AutoSetup,
     GlobalUpdateMode,
     activation::FsRename,
     bootstrap,
     global_group_config,
-    handle_off_path_with,
     has_pnpm_cli_dependency,
     install::resolved_direct_versions,
+    off_path::{
+        AutoSetup,
+        handle_off_path_with,
+    },
     remove::{
         FsGlobalRemoval,
         GlobalPackageBinSnapshot,
@@ -1124,7 +1126,7 @@ fn off_path_warning_is_the_only_event_when_auto_setup_is_skipped() {
 
     let captured = EVENTS.lock().unwrap();
     let expected = format!(
-        r#"The configured global bin directory "{}" is not in PATH. Add it to PATH. {hint} Set PNPM_AUTO_SETUP=1 to let pnpm run setup automatically."#,
+        r#"The configured global bin directory "{}" is not in PATH. Add it to PATH. {hint}"#,
         bin_dir.display(),
     );
     assert!(
@@ -1163,7 +1165,7 @@ fn failed_auto_setup_warns_after_the_off_path_warning() {
 
     let captured = EVENTS.lock().unwrap();
     let expected_off_path = format!(
-        r#"The configured global bin directory "{}" is not in PATH. Add it to PATH. {hint} Set PNPM_AUTO_SETUP=1 to let pnpm run setup automatically."#,
+        r#"The configured global bin directory "{}" is not in PATH. Add it to PATH. {hint}"#,
         bin_dir.display(),
     );
     let expected_setup_failure =
@@ -1209,7 +1211,7 @@ fn custom_global_bin_dir_skips_auto_setup_with_warning() {
 
     let captured = EVENTS.lock().unwrap();
     let expected_off_path = format!(
-        r#"The configured global bin directory "{}" is not in PATH. Add it to PATH. {hint} Set PNPM_AUTO_SETUP=1 to let pnpm run setup automatically."#,
+        r#"The configured global bin directory "{}" is not in PATH. Add it to PATH. {hint}"#,
         bin_dir.display(),
     );
     let expected_skip = format!(
@@ -1264,7 +1266,7 @@ fn symlinked_global_bin_dir_matches_the_pnpm_home_bin_dir() {
 
     let captured = EVENTS.lock().unwrap();
     let expected = format!(
-        r#"The configured global bin directory "{}" is not in PATH. Add it to PATH. {hint} Set PNPM_AUTO_SETUP=1 to let pnpm run setup automatically."#,
+        r#"The configured global bin directory "{}" is not in PATH. Add it to PATH. {hint}"#,
         bin_dir.display(),
     );
     assert!(

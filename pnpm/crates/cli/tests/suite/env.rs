@@ -144,6 +144,26 @@ fn use_warns_and_continues_when_the_global_bin_is_not_on_path() {
         .to_string();
     assert!(stdout.contains(&global_bin_dir), "{stdout}");
     assert!(!stderr.contains("ERR_PNPM_GLOBAL_BIN_DIR_NOT_IN_PATH"), "{stderr}");
+    let node_shim = pnpm_cmd_shim::native_shim_executable_path(&pnpm_home.join("bin"), "node");
+    assert!(node_shim.is_file(), "node shim was not linked at {}", node_shim.display());
+    let pnpm_cmd_shim::ShimTarget::Installed(target) =
+        pnpm_cmd_shim::read_native_shim_target(&pnpm_home.join("bin"), "node")
+            .expect("read node shim target")
+            .expect("node shim target exists")
+    else {
+        panic!("node shim does not point to the installed runtime");
+    };
+    let target = target.canonicalize().expect("canonicalize runtime target");
+    assert!(target.is_file(), "runtime target does not exist: {}", target.display());
+    assert!(
+        target.starts_with(
+            root.path()
+                .canonicalize()
+                .expect("canonicalize test root")
+        ),
+        "runtime target {} is outside the test root",
+        target.display(),
+    );
 }
 
 #[cfg(unix)]
