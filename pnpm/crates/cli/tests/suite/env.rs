@@ -137,15 +137,11 @@ fn use_warns_and_continues_when_the_global_bin_is_not_on_path() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(output.status.success(), "stdout={stdout}\nstderr={stderr}");
     assert!(stdout.contains("The configured global bin directory"), "{stdout}");
-    assert!(
-        stdout.contains(
-            &pnpm_home
-                .join("bin")
-                .display()
-                .to_string()
-        ),
-        "{stdout}"
-    );
+    let global_bin_dir = pnpm_home
+        .join("bin")
+        .display()
+        .to_string();
+    assert!(stdout.contains(&global_bin_dir), "{stdout}");
     assert!(!stderr.contains("ERR_PNPM_GLOBAL_BIN_DIR_NOT_IN_PATH"), "{stderr}");
 }
 
