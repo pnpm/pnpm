@@ -196,6 +196,9 @@ fn print_json_error(error: &miette::Report, entry_point: EntryPoint) {
         "code": code,
         "message": message,
     });
+    if let Some(hint) = crate::fatal_error::remediation_hint(&code) {
+        error_body["hint"] = serde_json::json!(hint);
+    }
     if let Some(otp_error) = otp_non_interactive_error(error) {
         if let Some(auth_url) = &otp_error.auth_url {
             error_body["authUrl"] = serde_json::Value::String(auth_url.clone());

@@ -115,9 +115,9 @@ If you need to pin the dependency to a specific version, manually change it to `
 
 ## ERR_PNPM_NO_OFFLINE_META
 
-pnpm runs with `--offline`, and the metadata cache has no entry for a package it has to resolve. The message names the package and the cache file it looked for.
+pnpm is in offline mode, and the metadata cache has no entry for a package it has to resolve. The message names the package and the cache file it looked for.
 
-Run the command without `--offline` once, so pnpm downloads the metadata. [`--prefer-offline`](./cli/install.md#--prefer-offline) uses the cache when it can and downloads what is missing.
+If network access is allowed, retry with offline mode disabled. For `pnpm install` and `pnpm add`, [`--no-offline`](./cli/install.md#--no-offline) overrides `offline: true`. [`--prefer-offline`](./cli/install.md#--prefer-offline) uses the cache when it can and downloads what is missing.
 
 ## ERR_PNPM_OUTDATED_LOCKFILE
 

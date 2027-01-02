@@ -1,4 +1,7 @@
-use crate::_utils::pnpm_in;
+use crate::_utils::{
+    ndjson_records,
+    pnpm_in,
+};
 use command_extra::CommandExtra;
 
 use assert_cmd::prelude::*;
@@ -64,6 +67,29 @@ fn assert_lockfile_was_updated(workspace: &Path) {
         lockfile.contains("local-dependency"),
         "updated lockfile must contain the local dependency; got:\n{lockfile}",
     );
+}
+
+#[test]
+fn ndjson_suggests_updating_a_stale_lockfile_without_changing_it() {
+    let root = outdated_lockfile_project();
+    let workspace = root.path();
+    let output = pnpm_in_ci(workspace)
+        .with_args(["install", "--reporter=ndjson"])
+        .assert()
+        .failure();
+    let records = ndjson_records(output.get_output());
+    let error = records
+        .iter()
+        .find(|record| record["level"] == "error")
+        .unwrap();
+    assert_eq!(error["code"], "ERR_PNPM_OUTDATED_LOCKFILE");
+    assert_eq!(error["hint"]["action"], "updateLockfile");
+    assert!(
+        error["hint"]["message"]
+            .as_str()
+            .is_some_and(|text| !text.is_empty()),
+    );
+    assert_eq!(fs::read_to_string(workspace.join("pnpm-lock.yaml")).unwrap(), OUTDATED_LOCKFILE);
 }
 
 #[test]
