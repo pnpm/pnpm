@@ -521,12 +521,6 @@ async fn nested_git_builds_reuse_completed_backend_environments() {
     );
     let second_commit = git(second.path(), &["rev-parse", "HEAD"]);
     let mut server = mockito::Server::new_async().await;
-    let mut backends = serve_backends(&mut server).await;
-    backends
-        .pop()
-        .unwrap()
-        .remove_async()
-        .await;
     let backend = wheel("tinybackend", "80.0", "", &[("tinybuild.py", super::TINY_BACKEND)]);
     let (_archives, index) =
         serve_downloads(&mut server, "tinybackend", &[("80.0", backend, None)], None).await;
