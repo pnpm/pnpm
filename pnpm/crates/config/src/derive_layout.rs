@@ -126,12 +126,11 @@ impl Config {
         // Resolve the global install directories:
         // `globalPkgDir = (globalDir ?? <pnpm-home>/global)/v11` and
         // `bin = globalBinDir ?? <pnpm-home>/bin`.
-        let pnpm_home_dir = default_pnpm_home_dir::<Sys>();
-        self.pnpm_home_dir = pnpm_home_dir.clone();
+        self.pnpm_home_dir = default_pnpm_home_dir::<Sys>();
         let global_dir_root = self.global_dir
             .clone()
             .or_else(|| {
-                pnpm_home_dir
+                self.pnpm_home_dir
                     .as_ref()
                     .map(|home| home.join("global"))
             });
@@ -139,7 +138,7 @@ impl Config {
         self.global_bin = self.global_bin_dir
             .clone()
             .or_else(|| {
-                pnpm_home_dir
+                self.pnpm_home_dir
                     .as_ref()
                     .map(|home| home.join("bin"))
             });
