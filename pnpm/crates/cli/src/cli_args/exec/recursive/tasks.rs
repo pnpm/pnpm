@@ -20,6 +20,7 @@ use indexmap::IndexMap;
 use pnpm_config::Config;
 use pnpm_executor::{
     ProcessTracker,
+    ScriptExit,
     ScriptOutput,
 };
 use pnpm_reporter::LogEvent;
@@ -250,7 +251,11 @@ fn project_execution(
     let duration = start.elapsed().as_secs_f64() * 1e3;
     let message = match outcome {
         Ok(status) if status.success() => None,
-        Ok(status) => Some(format!("command failed with exit code {}", status.code().unwrap_or(1))),
+        Ok(status) => Some(match (ScriptExit::Process(status).signal_name(), status.code()) {
+            (Some(signal), _) => format!("command failed with signal {signal}"),
+            (None, Some(code)) => format!("command failed with exit code {code}"),
+            (None, None) => "command failed".to_owned(),
+        }),
         Err(error) => Some(error.to_string()),
     };
     ProjectExecution { duration, message }

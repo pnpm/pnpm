@@ -827,6 +827,19 @@ fn recursive_exec_reports_why_the_first_project_failed() {
 }
 
 #[test]
+#[cfg(unix)]
+fn recursive_exec_reports_the_signal_that_ended_a_command() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    write_workspace(&workspace, &["project-1"]);
+
+    let script = "process.kill(process.pid, 'SIGTERM'); setInterval(() => {}, 1000)";
+    let stderr = exec_failure(pacquet, &["--filter", "project-1", "exec", "node", "-e", script]);
+    assert_diagnostic_contains(&stderr, "project-1: command failed with signal SIGTERM");
+
+    drop(root);
+}
+
+#[test]
 fn recursive_exec_no_bail_reports_why_each_project_failed() {
     let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
     write_workspace(&workspace, &["project-1", "project-2", "project-3"]);
