@@ -174,6 +174,7 @@ const CLASSIFICATION: &[(&str, Reach)] = &[
     ("global_pkg_dir", NotAnInput("the global packages, which a project install does not touch")),
     ("global_pnpmfile", Through("the pnpmfile list, compared as `pnpmfiles`")),
     ("global_shims", NotAnInput("the global packages, which a project install does not touch")),
+    ("pnpm_home_dir", NotAnInput("the global packages, which a project install does not touch")),
     ("global_virtual_store_before_loaded", Through("restores `enableGlobalVirtualStore`, which is recorded")),
     ("global_virtual_store_dir", Recorded { key: "globalVirtualStoreDir", change: |config| { config.explicit_settings.insert("globalVirtualStoreDir".into(), "/links".into()); config.global_virtual_store_dir = "/links".into(); } }),
     ("hoist", Through(DERIVED)),
