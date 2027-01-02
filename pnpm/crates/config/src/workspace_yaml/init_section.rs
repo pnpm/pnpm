@@ -51,6 +51,7 @@ impl WorkspaceSettings {
         Self::expand_release_policy_delta(delta)?;
         let Some(map) = delta.as_object_mut() else { return Ok(()) };
         Self::expand_virtual_store_delta(map)?;
+        Self::expand_workspace_section_delta(map)?;
         Self::expand_lockfile_delta(map)?;
         Self::expand_init_delta(map)
     }
@@ -58,6 +59,7 @@ impl WorkspaceSettings {
     pub(crate) fn flatten_grouped_settings(&mut self) {
         self.flatten_release_policies();
         self.flatten_virtual_store();
+        self.flatten_workspace_section();
         self.flatten_lockfile();
         self.flatten_init();
     }

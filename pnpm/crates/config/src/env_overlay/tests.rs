@@ -616,6 +616,7 @@ const SETTINGS_NOT_READ_FROM_ENV: &[&str] = &[
     "update",
     "versioning",
     "virtualStore",
+    "workspace",
 ];
 
 #[test]

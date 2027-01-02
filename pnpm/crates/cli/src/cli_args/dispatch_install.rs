@@ -182,7 +182,7 @@ fn prepare_add_config(
     workspace_link_root(args.target.workspace, cfg.workspace_dir.as_deref())?;
     let recursive_sort = cfg.sort;
     if plain_dependencies {
-        args.check_workspace_root(cfg, dir, cli_dir)?;
+        args.check_workspace_root(cfg, dir, cli_dir, reporter)?;
     }
     args.install.lockfile_dir.apply_to(cfg, dir);
     args.apply_cli_config(cfg);

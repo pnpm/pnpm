@@ -7,15 +7,22 @@ use super::{
 use crate::cli_args::install::pnpr_request::{
     BenchmarkRegistryRewrite,
     check_pnpr_applied_settings,
+    dependencies_meta,
     rewrite_resolution_registry,
 };
 use clap::Parser;
-use pnpm_config::NodeLinker;
+use pnpm_config::{
+    Config,
+    NodeLinker,
+};
 use pnpm_lockfile::{
     LockfileResolution,
     TarballResolution,
 };
-use pnpm_package_manifest::DependencyGroup;
+use pnpm_package_manifest::{
+    DependencyGroup,
+    PackageManifest,
+};
 use pretty_assertions::assert_eq;
 
 /// The full flag matrix, mirroring the TypeScript CLI's prod/dev/optional
@@ -403,4 +410,15 @@ fn allow_build_disqualifies_fast_path() {
         Some("--allow-build"),
         "--allow-build must disqualify fast path so build policy applies",
     );
+}
+
+#[test]
+fn pnpr_receives_no_marker_the_client_ignores() {
+    let manifest = PackageManifest::from_value(
+        "package.json".into(),
+        serde_json::json!({ "dependenciesMeta": { "lib": { "injected": true } } }),
+    );
+    assert!(dependencies_meta(&manifest, &Config::default()).is_some());
+    let config = Config { ignore_injected_markers: true, ..Config::default() };
+    assert_eq!(dependencies_meta(&manifest, &config), None);
 }

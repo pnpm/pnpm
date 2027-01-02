@@ -21,6 +21,7 @@ use pnpm_workspace::{
     FETCH_FIELD_ALIASES,
     LOCKFILE_FIELD_ALIASES,
     VIRTUAL_STORE_FIELD_ALIASES,
+    WORKSPACE_FIELD_ALIASES,
 };
 use std::{
     fs,
@@ -201,6 +202,7 @@ fn grouped_field(key: &str) -> Option<(&'static str, &'static [&'static str])> {
             ("lockfile", LOCKFILE_FIELD_ALIASES.as_slice()),
             ("fetch", FETCH_FIELD_ALIASES.as_slice()),
             ("virtualStore", VIRTUAL_STORE_FIELD_ALIASES.as_slice()),
+            ("workspace", WORKSPACE_FIELD_ALIASES.as_slice()),
         ]
         .into_iter()
         .find_map(|(section, aliases)| {

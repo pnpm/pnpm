@@ -1,5 +1,4 @@
 use super::{
-    LockfileSetting,
     PnpmfileSetting,
     SideEffectsCacheSetting,
     UpdateConfig,
@@ -64,6 +63,7 @@ impl WorkspaceSettings {
         }
 
         self.flatten_package_maps();
+        self.apply_workspace_section(config);
         // pnpm spells the setting `gitBranchLockfile` and exposes the
         // resolved answer as `useGitBranchLockfile`; the macro below can
         // only apply fields the two structs name identically.
@@ -261,23 +261,6 @@ impl WorkspaceSettings {
             }
             Some(SideEffectsCacheSetting::Settings(settings)) => {
                 config.apply_side_effects_cache_settings(*settings);
-            }
-            None => {}
-        }
-    }
-
-    /// The section form turns the lockfile on, and a field it leaves out
-    /// takes its default, as in `sideEffectsCache`.
-    pub(super) fn apply_lockfile(&mut self, config: &mut Config) {
-        match self.lockfile.take() {
-            Some(LockfileSetting::Enabled(enabled)) => config.lockfile = enabled,
-            Some(LockfileSetting::Settings(settings)) => {
-                config.lockfile = true;
-                config.lockfile_include_resolution_settings = settings
-                    .include_resolution_settings
-                    .unwrap_or(false);
-                config.lockfile_integrity_target = settings.integrity_target.unwrap_or_default();
-                config.lockfile_format = settings.format.unwrap_or_default();
             }
             None => {}
         }

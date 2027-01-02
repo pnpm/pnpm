@@ -53,7 +53,7 @@ impl SettingInput {
         };
         let raw = text.trim();
         if let Ok(boolean) = raw.parse::<bool>() {
-            if is_build_decision(key, fields) {
+            if is_boolean_field(key, fields) {
                 return (Value::Bool(boolean), None);
             }
             return (Value::String(text), Some(Value::Bool(boolean)));
@@ -66,14 +66,18 @@ impl SettingInput {
     }
 }
 
-fn is_build_decision(root: &str, fields: &[&str]) -> bool {
+/// Whether the field holds a boolean, though its section also parses with the
+/// text `"true"` in its place.
+fn is_boolean_field(root: &str, fields: &[&str]) -> bool {
     let (key, path) = match (root, fields) {
         ("globalPackagesConfig", [setting, rest @ ..]) => (*setting, rest),
         path => path,
     };
     matches!(
         (key, path),
-        ("allowBuilds", [_]) | ("permissions", [_, "build"] | ["rules", _, "build"]),
+        ("allowBuilds", [_])
+            | ("permissions", [_, "build"] | ["rules", _, "build"])
+            | ("workspace", ["localResolution", "transitive"]),
     )
 }
 
@@ -220,7 +224,7 @@ fn normalize_scalar_section(document: &mut Value, key: &str, fields: &[&str], va
         *max = serde_json::json!({ "max": max });
         return;
     }
-    if expand_scalar_virtual_store(document, key, fields, value) {
+    if expand_scalar_shorthand(document, key, fields, value) {
         return;
     }
     if !value.is_null() {
@@ -243,27 +247,29 @@ fn normalize_scalar_section(document: &mut Value, key: &str, fields: &[&str], va
     }
 }
 
-/// A scalar `virtualStore` is the section with only `type` set.
-fn expand_scalar_virtual_store(
+/// A scalar `virtualStore` is the section with only `type` set, and a scalar
+/// `workspace.localResolution` is the object with only `mode` set.
+fn expand_scalar_shorthand(
     document: &mut Value,
     key: &str,
     fields: &[&str],
     value: &Value,
 ) -> bool {
-    let (pointer, field) = match (key, fields) {
-        ("virtualStore", [field]) => ("/virtualStore", field),
+    let (pointer, field, scalar_field) = match (key, fields) {
+        ("virtualStore", [field]) => ("/virtualStore", field, "type"),
         ("globalPackagesConfig", ["virtualStore", field]) => {
-            ("/globalPackagesConfig/virtualStore", field)
+            ("/globalPackagesConfig/virtualStore", field, "type")
         }
+        ("workspace", ["localResolution", field]) => ("/workspace/localResolution", field, "mode"),
         _ => return false,
     };
-    if value.is_null() && *field != "type" {
+    if value.is_null() && *field != scalar_field {
         return false;
     }
-    let Some(store_type @ Value::String(_)) = document.pointer_mut(pointer) else {
+    let Some(scalar @ Value::String(_)) = document.pointer_mut(pointer) else {
         return false;
     };
-    *store_type = serde_json::json!({ "type": store_type });
+    *scalar = serde_json::json!({ scalar_field: scalar });
     true
 }
 

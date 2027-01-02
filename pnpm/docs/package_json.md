@@ -190,6 +190,8 @@ Additional meta information used for dependencies declared inside `dependencies`
 
 ### dependenciesMeta.*.injected
 
+pnpm ignores this field when [`workspace.symlinkLocalDeps`](./workspaces.md#workspacesymlinklocaldeps) is set. That setting applies to every workspace dependency, so you do not have to mark them one by one.
+
 If this is set to `true` for a dependency that is a local workspace package, that package will be installed by creating a hard linked copy in the virtual store (`node_modules/.pnpm`).
 
 If this is set to `false` or not set, then the dependency will instead be installed by creating a `node_modules` symlink that points to the package's source directory in the workspace. This is the default, as it is faster and ensures that any modifications to the dependency will be immediately visible to its consumers.

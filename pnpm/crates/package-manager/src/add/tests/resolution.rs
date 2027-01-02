@@ -8,6 +8,8 @@ use super::{
     add_npm_selector,
 };
 
+use pnpm_config::Config;
+
 #[tokio::test]
 async fn add_keeps_the_range_operator_a_jsr_selector_asks_for() {
     assert_eq!(add_jsr_selector("jsr:@pnpm-e2e/foo@1.0").await, Some("jsr:~1.0.0".to_string()));
@@ -25,7 +27,7 @@ fn saves_only_a_path_under_a_local_protocol() {
             "dependenciesMeta": { "injected-lib": { "injected": true } },
         }),
     );
-    let saved = |spec| path_save_specifier("lib", spec, &manifest);
+    let saved = |spec| path_save_specifier("lib", spec, &manifest, &Config::default());
     assert_eq!(saved("../lib").as_deref(), Some("link:../lib"));
     assert_eq!(saved("./lib/").as_deref(), Some("link:lib"));
     assert_eq!(saved("missing dir/x").as_deref(), Some("link:missing dir/x"));
@@ -37,8 +39,13 @@ fn saves_only_a_path_under_a_local_protocol() {
     assert_eq!(saved("release.tgz"), None, "a dist-tag");
     assert_eq!(saved("x:1.0.0"), None, "a named registry");
     assert_eq!(
-        path_save_specifier("injected-lib", "../lib", &manifest).as_deref(),
+        path_save_specifier("injected-lib", "../lib", &manifest, &Config::default()).as_deref(),
         Some("file:../lib"),
+    );
+    let ignoring_markers = Config { ignore_injected_markers: true, ..Config::default() };
+    assert_eq!(
+        path_save_specifier("injected-lib", "../lib", &manifest, &ignoring_markers).as_deref(),
+        Some("link:../lib"),
     );
 }
 #[test]

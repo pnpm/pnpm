@@ -162,6 +162,8 @@ pub(super) fn create_deploy_install_config(
     deploy_config.optimistic_repeat_install = false;
     deploy_config.dedupe_peer_dependents = false;
     deploy_config.dedupe_injected_deps = false;
+    // The deploy hook marks the workspace dependencies the deploy copies.
+    deploy_config.ignore_injected_markers = false;
     deploy_config.node_linker = node_linker;
     deploy_config
 }

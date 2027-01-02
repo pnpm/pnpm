@@ -2,7 +2,11 @@
 
 use super::ManifestStat;
 use crate::install_state::OptimisticRepeatInstallCheck;
-use pnpm_package_manifest::PackageManifest;
+use pnpm_package_manifest::{
+    PackageManifest,
+    has_injected_markers,
+    remove_injected_markers,
+};
 use std::{
     borrow::Cow,
     path::Path,
@@ -10,10 +14,12 @@ use std::{
 };
 
 /// The transforms the resolver applies to a project manifest:
-/// `packageExtensions`, the pnpmfile's `readPackage`, then the overrides.
+/// `packageExtensions`, the pnpmfile's `readPackage`, the removal of ignored
+/// `injected` markers, then the overrides.
 pub(super) struct ManifestTransforms {
     extender: Option<crate::PackageExtender>,
     hook: Option<Arc<dyn pnpm_hooks::PnpmfileHooks>>,
+    ignore_injected_markers: bool,
     pub(super) overrider: Option<Arc<crate::VersionsOverrider>>,
 }
 
@@ -36,13 +42,33 @@ impl ManifestTransforms {
                 .with_catalogs(check.catalogs),
             )
         });
-        Ok(Self { extender, hook: read_package_hook(check)?, overrider })
+        Ok(Self {
+            extender,
+            hook: read_package_hook(check)?,
+            ignore_injected_markers: check.config.ignore_injected_markers,
+            overrider,
+        })
     }
 
     /// Each of `projects`' manifests as the resolver reads it before the
     /// overrides: with the `packageExtensions` that match it, then through
-    /// the pnpmfile's `readPackage`.
+    /// the pnpmfile's `readPackage`, then without ignored `injected` markers.
     pub(super) fn resolver_view<'m>(
+        &self,
+        projects: &[&ManifestStat<'m>],
+    ) -> Result<Vec<Cow<'m, PackageManifest>>, &'static str> {
+        let mut manifests = self.hooked(projects)?;
+        if self.ignore_injected_markers {
+            for manifest in &mut manifests {
+                if has_injected_markers(manifest.value()) {
+                    remove_injected_markers(manifest.to_mut().value_mut());
+                }
+            }
+        }
+        Ok(manifests)
+    }
+
+    fn hooked<'m>(
         &self,
         projects: &[&ManifestStat<'m>],
     ) -> Result<Vec<Cow<'m, PackageManifest>>, &'static str> {

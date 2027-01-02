@@ -941,3 +941,44 @@ fn add_reaches_the_injected_copy_of_the_project() {
     assert_eq!(dependencies, Some(vec!["@pnpm.e2e/foo".to_string()]));
     drop((root, npmrc_info));
 }
+
+#[test]
+fn add_to_root_policy_decides_about_the_workspace_root() {
+    for (policy, adds, warns) in
+        [("error", false, false), ("warn", true, true), ("allow", true, false)]
+    {
+        let root = TempDir::new().unwrap();
+        std::fs::write(root.path().join("package.json"), r#"{"name":"root","version":"1.0.0"}"#)
+            .unwrap();
+        std::fs::write(
+            root.path().join("pnpm-workspace.yaml"),
+            format!("packages:\n  - packages/*\n  - tools/*\nworkspace:\n  addToRoot: {policy}\n"),
+        )
+        .unwrap();
+        let local = root.path().join("local");
+        std::fs::create_dir(&local).unwrap();
+        std::fs::write(local.join("package.json"), r#"{"name":"local","version":"1.0.0"}"#)
+            .unwrap();
+        let add = |args: &[&str]| {
+            let output = Command::cargo_bin("pnpm")
+                .expect("find the pnpm binary")
+                .with_current_dir(root.path())
+                .with_arg("add")
+                .with_args(args)
+                .with_arg("local@file:./local")
+                .output()
+                .expect("run pnpm add");
+            let text = [output.stdout, output.stderr].concat();
+            (output.status.success(), String::from_utf8_lossy(&text).into_owned())
+        };
+
+        let (success, text) = add(&[]);
+        assert_eq!(success, adds, "{policy}: {text}");
+        assert_eq!(text.contains("Adding the dependency to the workspace root"), warns, "{text}");
+        let (success, text) = add(&["-w"]);
+        assert!(success, "{policy}: {text}");
+        assert!(!text.contains("Adding the dependency to the workspace root"), "{text}");
+        let (success, _) = add(&["--no-ignore-workspace-root-check"]);
+        assert!(!success, "{policy}");
+    }
+}

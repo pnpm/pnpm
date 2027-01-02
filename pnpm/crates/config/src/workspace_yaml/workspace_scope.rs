@@ -48,6 +48,7 @@ define_workspace_only_groups! {
         pipeline_base,
         enable_pre_post_scripts,
         workspace_concurrency,
+        workspace,
         include_workspace_root,
         fail_if_no_match,
         ignore_workspace_cycles,

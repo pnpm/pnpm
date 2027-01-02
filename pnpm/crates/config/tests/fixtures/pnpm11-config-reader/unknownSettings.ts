@@ -182,6 +182,7 @@ const SETTINGS_OF_OTHER_PNPM_VERSIONS: Record<string, string> = {
   tools: 'pnpm v12',
   virtualStore: 'pnpm v12',
   warnUnusedOverrides: 'pnpm v12',
+  workspace: 'pnpm v12',
 }
 
 const KNOWN_SETTING_KEYS_LIST = [...KNOWN_SETTING_KEYS]

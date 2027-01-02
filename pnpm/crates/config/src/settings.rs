@@ -159,6 +159,11 @@ pub struct Config {
     /// Permit `add` to modify a multi-package workspace root without `-w`.
     pub ignore_workspace_root_check: bool,
 
+    /// `workspace.addToRoot: warn`: where `add` would refuse to modify the
+    /// workspace root without `-w`, warn and continue.
+    /// [`Self::ignore_workspace_root_check`] wins over it.
+    pub warn_on_add_to_workspace_root: bool,
+
     /// Include optional dependencies in install-family operations.
     #[default = true]
     pub optional: bool,
@@ -855,6 +860,11 @@ pub struct Config {
     ///
     /// Default `false` (`'inject-workspace-packages': undefined`).
     pub inject_workspace_packages: bool,
+
+    /// Treat every `dependenciesMeta[*].injected` marker as absent. Set when
+    /// `workspace.symlinkLocalDeps` has a value, because that setting decides
+    /// for every workspace dependency.
+    pub ignore_injected_markers: bool,
 
     /// When `true`, prefer a workspace package over a registry pick
     /// even when the registry version is newer than the workspace
