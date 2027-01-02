@@ -13,7 +13,10 @@ use crate::{
     },
     naming_cases::to_camel_case,
 };
-use pnpm_workspace::VIRTUAL_STORE_FIELD_ALIASES;
+use pnpm_workspace::{
+    SCRIPTS_FIELD_ALIASES,
+    VIRTUAL_STORE_FIELD_ALIASES,
+};
 use std::path::Path;
 
 type Reset = fn(&mut Config, &Config);
@@ -250,23 +253,33 @@ impl WorkspaceSettings {
             save_prefix, tag_version_prefix, pipeline_base, child_concurrency, workspace_concurrency, catalogs,
             allow_builds, concurrency_groups, boot_config, global_packages_config,
         });
-        if reset_node_package_map(config, defaults, key)
+        reset_node_package_map(config, defaults, key)
             || reset_node_linker(config, defaults, key)
+            || Self::reset_section::<Sys>(config, defaults, key, base_dir)
             || Self::reset_derived_setting_to_default::<Sys>(config, defaults, key, base_dir)
-        {
-            return true;
-        }
-        apply_named_reset(config, defaults, (&resets, key))
+            || apply_named_reset(config, defaults, (&resets, key))
     }
 
-    /// Resets every flat setting the `virtualStore` section groups.
-    fn reset_virtual_store<Sys>(config: &mut Config, defaults: &Config, base_dir: &Path)
+    /// Resets every flat setting that the section `key` groups. Reports
+    /// whether `key` names such a section.
+    fn reset_section<Sys>(
+        config: &mut Config,
+        defaults: &Config,
+        key: &str,
+        base_dir: &Path,
+    ) -> bool
     where
         Sys: EnvVar + GetCurrentDir + GetHomeDir + LinkProbe,
     {
-        for (_, flat_setting) in VIRTUAL_STORE_FIELD_ALIASES {
+        let aliases = match key {
+            "virtualStore" => VIRTUAL_STORE_FIELD_ALIASES.as_slice(),
+            "scripts" => SCRIPTS_FIELD_ALIASES.as_slice(),
+            _ => return false,
+        };
+        for (_, flat_setting) in aliases {
             Self::reset_setting_to_default::<Sys>(config, defaults, flat_setting, base_dir);
         }
+        true
     }
 
     /// [`Self::reset_setting_to_default`] for the settings another setting
@@ -295,7 +308,6 @@ impl WorkspaceSettings {
             "lockfileDir" => reset_lockfile_dir(config, base_dir),
             "modulesDir" | "virtualStoreDir" => reanchor_lockfile_paths(config, base_dir),
             "fetch" => reset_fetch(config, defaults),
-            "virtualStore" => Self::reset_virtual_store::<Sys>(config, defaults, base_dir),
             // Derived from the virtual store directory once that is settled.
             "globalVirtualStoreDir" => {}
             "packageLock" => {

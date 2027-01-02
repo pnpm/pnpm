@@ -13,6 +13,7 @@ use pnpm_config::{
     naming_cases,
     property_path::Segment,
 };
+use pnpm_workspace::SCRIPTS_FIELD_ALIASES;
 use pnpm_workspace_manifest_writer::{
     SettingInput,
     update_nested_setting,
@@ -67,7 +68,13 @@ pub(super) fn yaml_target_key(
     {
         return Ok("lockfile".to_string());
     }
-    validate_yaml_target_key(key, target)
+    let key = validate_yaml_target_key(key, target)?;
+    if let Value::Object(section) = value {
+        for field in section.keys() {
+            reject_project_only_scripts_field(&key, field, target)?;
+        }
+    }
+    Ok(key)
 }
 
 fn nested_target_key(
@@ -80,7 +87,36 @@ fn nested_target_key(
     if global && root == "lockfile" && fields.len() == 1 && fields[0] == "excludeLinks" {
         return Ok(root.to_string());
     }
-    target_key(root, scope, input)
+    let key = target_key(root, scope, input)?;
+    if !matches!(input, SettingInput::Json(value) if value.is_null()) {
+        reject_project_only_scripts_field(&key, fields[0], scope)?;
+    }
+    Ok(key)
+}
+
+/// Refuse a field of the global `scripts` section whose flat setting the
+/// global config file cannot hold.
+fn reject_project_only_scripts_field(
+    key: &str,
+    field: &str,
+    target: YamlConfigTarget,
+) -> Result<(), ConfigError> {
+    if key != "scripts" || target != YamlConfigTarget::Global {
+        return Ok(());
+    }
+    let Some((_, flat_setting)) = SCRIPTS_FIELD_ALIASES
+        .iter()
+        .find(|(path, _)| *path == [field])
+    else {
+        return Ok(());
+    };
+    if config_types::is_config_file_key(&naming_cases::to_kebab_case(flat_setting)) {
+        return Ok(());
+    }
+    Err(ConfigError::SetUnsupportedYamlConfigKey {
+        key: format!("{key}.{field}"),
+        hint: "Try setting them instead to the local pnpm-workspace.yaml file".to_string(),
+    })
 }
 
 fn is_global_lockfile_section(value: &Value) -> bool {

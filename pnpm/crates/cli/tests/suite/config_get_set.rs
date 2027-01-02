@@ -1417,3 +1417,84 @@ fn a_scalar_virtual_store_of_global_packages_grows_into_a_section() {
     );
     drop(root);
 }
+
+#[test]
+fn scripts_fields_apply_and_guard_their_flat_settings() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let path = workspace.join("pnpm-workspace.yaml");
+    let run = |args: &[&str]| {
+        pnpm_in(&workspace)
+            .with_args(["config"])
+            .with_args(args)
+            .output()
+            .unwrap()
+    };
+    for (key, value) in [
+        ("scripts.concurrency", "3"),
+        ("scripts.prePost", "false"),
+        ("scripts.shell", "bash"),
+        ("scripts.verifyDeps", "false"),
+    ] {
+        let set = run(&["set", "--location=project", key, value]);
+        assert!(set.status.success(), "{set:?}");
+    }
+    assert!(
+        !run(&["set", "--location=project", "scripts.concurrency", "many"])
+            .status
+            .success(),
+    );
+    for (key, expected) in [
+        ("workspaceConcurrency", "3\n"),
+        ("scripts.concurrency", "3\n"),
+        ("scripts.prePost", "false\n"),
+        ("scriptShell", "bash\n"),
+        ("scripts.verifyDeps", "false\n"),
+        ("scripts.nodeOptions", "undefined\n"),
+    ] {
+        assert_eq!(String::from_utf8_lossy(&run(&["get", key]).stdout), expected, "{key}");
+    }
+    let section: serde_json::Value =
+        serde_json::from_slice(&run(&["get", "scripts"]).stdout).unwrap();
+    assert_eq!(
+        section,
+        serde_json::json!({"concurrency": 3, "prePost": false, "shell": "bash", "verifyDeps": false}),
+    );
+
+    for text in ["scripts:\n  shell: bash\n", "scripts:\n  shell: null\n"] {
+        fs::write(&path, text).unwrap();
+        let refused = run(&["set", "--location=project", "scriptShell", "zsh"]);
+        assert!(!refused.status.success(), "{text}");
+        assert!(String::from_utf8_lossy(&refused.stderr).contains("scripts.shell"), "{refused:?}");
+        assert_eq!(fs::read_to_string(&path).unwrap(), text);
+    }
+    drop(root);
+}
+
+#[test]
+fn the_global_config_refuses_project_only_scripts_fields() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let config_home = root.path().join("xdg-config");
+    let set = |args: &[&str]| {
+        pnpm_in(&workspace)
+            .with_env("XDG_CONFIG_HOME", &config_home)
+            .with_args(["config", "set", "-g"])
+            .with_args(args)
+            .output()
+            .unwrap()
+    };
+    for args in [
+        &["scripts.concurrency", "3"][..],
+        &["scripts.prePost", "false"],
+        &["--json", "scripts.required", r#"["build"]"#],
+        &["--json", "scripts", r#"{"shell":"bash","required":["build"]}"#],
+    ] {
+        let refused = set(args);
+        assert!(!refused.status.success(), "{args:?}");
+        assert!(String::from_utf8_lossy(&refused.stderr).contains("scripts."), "{refused:?}");
+    }
+    let accepted = set(&["scripts.shell", "bash"]);
+    assert!(accepted.status.success(), "{accepted:?}");
+    let text = fs::read_to_string(config_home.join("pnpm/config.yaml")).unwrap();
+    assert_eq!(text, "scripts:\n  shell: bash\n");
+    drop(root);
+}

@@ -13,12 +13,17 @@ use super::{
 };
 use crate::{
     SettingsRead,
+    config_types::is_config_file_key,
     known_settings::SCHEMA_DIRECTIVE_KEY,
+    naming_cases::to_kebab_case,
 };
 use indexmap::IndexMap;
 use pnpm_env_replace::SystemEnv;
 use pnpm_network::redact_and_sanitize;
-use pnpm_workspace::LOCKFILE_FIELD_ALIASES;
+use pnpm_workspace::{
+    LOCKFILE_FIELD_ALIASES,
+    SCRIPTS_FIELD_ALIASES,
+};
 use serde::{
     Deserialize,
     de::{
@@ -115,6 +120,10 @@ impl TrustedSettings {
             .filter(|(_, value)| value.is_some())
             .map(|(key, _)| key)
         {
+            if key == "scripts" {
+                dropped.movable.extend(project_only_scripts_fields(text));
+                continue;
+            }
             if key == SCHEMA_DIRECTIVE_KEY || key_survived(key, text, &kept) {
                 continue;
             }
@@ -125,6 +134,28 @@ impl TrustedSettings {
         }
         dropped.warn(path);
     }
+}
+
+#[derive(Deserialize)]
+struct RawScriptsDocument {
+    scripts: Option<serde_json::Value>,
+}
+
+/// The fields `text` sets under `scripts` whose flat setting only a project
+/// file can carry, quoted for the warning.
+fn project_only_scripts_fields(text: &str) -> Vec<String> {
+    let Some(section) = serde_saphyr::from_str::<RawScriptsDocument>(text)
+        .ok()
+        .and_then(|document| document.scripts)
+    else {
+        return Vec::new();
+    };
+    SCRIPTS_FIELD_ALIASES
+        .iter()
+        .filter(|(_, alias)| !is_config_file_key(&to_kebab_case(alias)))
+        .filter(|(path, _)| grouped_field_defined(&section, path))
+        .map(|(path, _)| format!(r#""scripts.{}""#, path.join(".")))
+        .collect()
 }
 
 #[derive(Deserialize)]

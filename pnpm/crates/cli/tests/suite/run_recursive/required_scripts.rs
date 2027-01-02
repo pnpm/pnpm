@@ -50,6 +50,35 @@ fn recursive_run_fails_when_a_project_lacks_a_required_script() {
     drop(root);
 }
 
+/// `--if-present` tolerates a missing script, except one the workspace
+/// requires.
+#[test]
+fn recursive_run_with_if_present_still_checks_the_scripts_section() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    write_workspace(
+        &workspace,
+        &[
+            ("project-1", json!({ "name": "project-1", "version": "1.0.0" })),
+            ("project-2", build_writes_marker("project-2")),
+        ],
+    );
+    let workspace_yaml = workspace.join("pnpm-workspace.yaml");
+    let yaml = fs::read_to_string(&workspace_yaml).expect("read pnpm-workspace.yaml");
+    fs::write(&workspace_yaml, format!("{yaml}scripts:\n  required: [build]\n"))
+        .expect("write pnpm-workspace.yaml");
+
+    let output = pacquet
+        .with_args(["-r", "run", "--if-present", "build"])
+        .output()
+        .expect("spawn pacquet");
+
+    assert!(!output.status.success(), "--if-present must not lift the requirement");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_diagnostic_contains(&stderr, r#"Missing script "build" in packages: project-1"#);
+
+    drop(root);
+}
+
 /// `requiredScripts` constrains only the scripts it lists.
 #[test]
 fn recursive_run_ignores_projects_without_an_unlisted_script() {

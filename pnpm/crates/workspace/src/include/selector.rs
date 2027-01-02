@@ -6,6 +6,13 @@ use super::{
     IncludeSource,
     SETTINGS_FORBIDDEN_TO_PACKAGES,
     UNRESTRICTED,
+    sections::{
+        FETCH_FIELD_ALIASES,
+        LOCKFILE_FIELD_ALIASES,
+        VIRTUAL_STORE_FIELD_ALIASES,
+        add_scripts_slots,
+        add_section_slots,
+    },
 };
 use std::{
     fmt,
@@ -93,7 +100,13 @@ impl Include {
         };
         if matches!(
             key,
-            "agePolicy" | "trustPolicy" | "lockfile" | "init" | "fetch" | "virtualStore",
+            "agePolicy"
+                | "trustPolicy"
+                | "lockfile"
+                | "init"
+                | "fetch"
+                | "virtualStore"
+                | "scripts",
         ) {
             return true;
         }
@@ -177,6 +190,7 @@ pub(super) fn defined_slots(key: &str, value: &Value) -> Vec<SettingSlot> {
         "virtualStore" => {
             add_section_slots(&mut slots, value, &VIRTUAL_STORE_FIELD_ALIASES, "type");
         }
+        "scripts" => add_scripts_slots(&mut slots, value),
         _ => add_option_slots(&mut slots, key, value),
     }
     slots
@@ -203,83 +217,6 @@ fn add_init_slots(slots: &mut Vec<SettingSlot>, value: &Value) {
             &[("name", "initAuthorName"), ("email", "initAuthorEmail"), ("url", "initAuthorUrl")],
         );
     }
-}
-
-/// The path of each field in the `fetch` section, with the flat setting it
-/// groups. A scalar `retries` stands for `retries.max`.
-pub const FETCH_FIELD_ALIASES: [(&[&str], &str); 7] = [
-    (&["retries", "max"], "fetchRetries"),
-    (&["retries", "factor"], "fetchRetryFactor"),
-    (&["retries", "minDelay"], "fetchRetryMintimeout"),
-    (&["retries", "maxDelay"], "fetchRetryMaxtimeout"),
-    (&["timeout"], "fetchTimeout"),
-    (&["warn", "slowRequest"], "fetchWarnTimeoutMs"),
-    (&["warn", "slowDownload"], "fetchMinSpeedKiBps"),
-];
-
-/// The path of each field in the `virtualStore` section, with the flat
-/// setting it groups. A scalar `virtualStore` stands for `type`.
-pub const VIRTUAL_STORE_FIELD_ALIASES: [(&[&str], &str); 3] = [
-    (&["type"], "virtualStoreType"),
-    (&["dir"], "virtualStoreDir"),
-    (&["dirMaxLength"], "virtualStoreDirMaxLength"),
-];
-
-/// Adds the flat setting of each field the section defines. A scalar in the
-/// place of a mapping stands for `scalar_field`.
-fn add_section_slots(
-    slots: &mut Vec<SettingSlot>,
-    section: &Value,
-    aliases: &[(&[&str], &str)],
-    scalar_field: &str,
-) {
-    for &(path, alias) in aliases {
-        if defines_nested_field(section, path, scalar_field) {
-            slots.push(SettingSlot::Setting(alias.to_owned()));
-        }
-    }
-}
-
-/// The path of each field in the `lockfile` section, with the flat setting it
-/// groups. A scalar `perBranch` stands for `perBranch.enabled`.
-pub const LOCKFILE_FIELD_ALIASES: [(&[&str], &str); 7] = [
-    (&["dir"], "lockfileDir"),
-    (&["includeTarballUrl"], "lockfileIncludeTarballUrl"),
-    (&["excludeLinks"], "excludeLinksFromLockfile"),
-    (&["shared"], "sharedWorkspaceLockfile"),
-    (&["perBranch", "enabled"], "gitBranchLockfile"),
-    (&["perBranch", "merge"], "mergeGitBranchLockfiles"),
-    (&["perBranch", "mergeOn"], "mergeGitBranchLockfilesBranchPattern"),
-];
-
-fn defines_nested_field(section: &Value, path: &[&str], scalar_field: &str) -> bool {
-    let mut value = section;
-    for field in path {
-        match value.get(field) {
-            Some(nested) => value = nested,
-            None if has_placeholder_key(value) => return true,
-            None => {
-                return *field == scalar_field && !value.is_mapping() && !value.is_null();
-            }
-        }
-    }
-    !value.is_null()
-}
-
-/// A key written as `${VAR}` can name any field once it is expanded.
-fn has_placeholder_key(section: &Value) -> bool {
-    section
-        .as_mapping()
-        .is_some_and(|fields| {
-            fields
-                .iter()
-                .any(|(field, value)| {
-                    !value.is_null()
-                        && field
-                            .as_str()
-                            .is_some_and(|field| field.contains("${"))
-                })
-        })
 }
 
 fn add_defined_aliases(slots: &mut Vec<SettingSlot>, value: &Value, aliases: &[(&str, &str)]) {

@@ -1478,8 +1478,9 @@ pub struct Config {
     /// `workspaceConcurrency` from `pnpm-workspace.yaml` /
     /// `PNPM_CONFIG_WORKSPACE_CONCURRENCY`, overridable
     /// per-invocation by the `--workspace-concurrency` CLI flag. The
-    /// maximum number of workspace projects pnpm processes in parallel
-    /// during a recursive operation. Resolved through
+    /// maximum number of tasks pnpm runs in parallel, within a project and
+    /// across projects. Recursive `exec`, `pack`, `rebuild`, and Python
+    /// project installs share it. Resolved through
     /// [`resolve_child_concurrency`](crate::defaults::resolve_child_concurrency) so a non-positive yaml/CLI value is
     /// read as `parallelism - |value|` (floored at 1).
     ///

@@ -380,6 +380,7 @@ Every setting is listed below, grouped by topic. Follow a setting to read its do
 * [embedReadme](./settings/other.md#embedreadme)
 * [dedupeDirectDeps](./settings/other.md#dedupedirectdeps)
 * [optimisticRepeatInstall](./settings/other.md#optimisticrepeatinstall)
+* [scripts](./settings/other.md#scripts)
 * [requiredScripts](./settings/other.md#requiredscripts)
 * [enablePrePostScripts](./settings/other.md#enableprepostscripts)
 * [scriptShell](./settings/other.md#scriptshell)

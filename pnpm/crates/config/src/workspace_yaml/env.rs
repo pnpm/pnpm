@@ -204,6 +204,10 @@ impl WorkspaceSettings {
         substitute_optional_string::<Sys>(&mut self.local_address, unresolved);
         substitute_optional_inner_string::<Sys>(&mut self.script_shell, unresolved);
         substitute_optional_inner_string::<Sys>(&mut self.node_options, unresolved);
+        if let Some(section) = &mut self.scripts {
+            substitute_optional_inner_string::<Sys>(&mut section.shell, unresolved);
+            substitute_optional_inner_string::<Sys>(&mut section.node_options, unresolved);
+        }
     }
 
     /// Resolve a path-like `scriptShell` against the workspace root, the

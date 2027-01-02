@@ -355,7 +355,10 @@ When set to `true`, installation will fail if the workspace has cycles.
 * Default: **the smaller of 4 and the number of available CPU cores**
 * Type: **Number**
 
-Controls how many workspace tasks run at once. See
+Controls how many tasks run at once, within a project and across projects. The
+same limit applies to recursive `exec`, `pack`, and `rebuild`, and to installing
+Python projects. The build scripts of dependencies have their own limit,
+[`childConcurrency`](./settings/build.md#childconcurrency). See
 [`--workspace-concurrency`](./cli/recursive.md#--workspace-concurrency) for details.
 
 ### ignoreWorkspaceRootCheck

@@ -1582,3 +1582,67 @@ fn a_null_placeholder_field_of_a_section_claims_nothing() {
     ]);
     load(dir.path()).unwrap();
 }
+
+#[test]
+fn grouped_scripts_settings_cannot_override_another_owner() {
+    for (key, value) in [
+        ("workspaceConcurrency", "{concurrency: 2}"),
+        ("requiredScripts", "{required: [build]}"),
+        ("enablePrePostScripts", "{prePost: true}"),
+        ("scriptShell", "{shell: bash}"),
+        ("scriptShell", "{shell: null}"),
+        ("shellEmulator", "{shellEmulator: true}"),
+        ("nodeOptions", "{nodeOptions: null}"),
+        ("verifyDepsBeforeRun", "{verifyDeps: warn}"),
+    ] {
+        let dir = workspace(&[
+            ("pnpm-workspace.yaml", &format!("include:\n  ./tasks.yaml: [scripts]\n{key}: 1\n")),
+            ("tasks.yaml", &format!("scripts: {value}\n")),
+        ]);
+        let error = load(dir.path()).unwrap_err();
+        assert!(matches!(error, IncludeError::DuplicateSetting { .. }), "{key}: {error:?}");
+    }
+}
+
+#[test]
+fn a_null_scripts_field_that_clears_nothing_is_not_owned() {
+    let dir = workspace(&[
+        ("pnpm-workspace.yaml", "include:\n  ./tasks.yaml: [scripts]\nshellEmulator: true\n"),
+        ("tasks.yaml", "scripts: {shellEmulator: null}\n"),
+    ]);
+    load(dir.path()).unwrap();
+}
+
+#[test]
+fn an_included_scripts_section_rebases_a_path_like_shell() {
+    for (shell, rebased) in [("./sh", "./config/sh"), ("bash", "bash")] {
+        let dir = workspace(&[
+            ("pnpm-workspace.yaml", "include:\n  ./config/tasks.yaml: [scripts]\n"),
+            ("config/tasks.yaml", &format!("scripts: {{shell: {shell}}}\n")),
+        ]);
+        let expected: yaml_serde::Value =
+            yaml_serde::from_str(&format!("scripts: {{shell: {rebased}}}")).unwrap();
+        assert_eq!(merged(dir.path()), expected);
+    }
+}
+
+#[test]
+fn a_config_dependency_cannot_set_the_scripts_shell() {
+    let root = POLICY_ROOT.replace('[', "[scripts, ");
+    let manifest_path = format!("{POLICY_DIR}/package.json");
+    let config_path = format!("{POLICY_DIR}/config.yaml");
+    let load_section = |section: &str| {
+        let dir = workspace(&[
+            ("pnpm-workspace.yaml", &root),
+            (&manifest_path, r#"{"name":"@acme/policy","pnpm":{"config":"./config.yaml"}}"#),
+            (&config_path, &format!("scripts: {section}\n")),
+        ]);
+        load(dir.path())
+    };
+    let error = load_section("{shell: bash}").unwrap_err();
+    assert!(
+        matches!(&error, IncludeError::ForbiddenPackageSetting { setting, .. } if setting == "scriptShell"),
+        "{error:?}",
+    );
+    load_section("{concurrency: 2, prePost: false}").unwrap();
+}

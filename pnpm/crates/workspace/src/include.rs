@@ -22,12 +22,16 @@ pub use rebase::{
     rebase_setting,
     rebase_specifier,
 };
-pub(crate) use selector::SCHEMA_DIRECTIVE_KEY;
-pub use selector::{
+pub use sections::{
     FETCH_FIELD_ALIASES,
     LOCKFILE_FIELD_ALIASES,
-    SettingSlot,
+    SCRIPTS_FIELD_ALIASES,
     VIRTUAL_STORE_FIELD_ALIASES,
+    is_cleared_by_null,
+};
+pub(crate) use selector::SCHEMA_DIRECTIVE_KEY;
+pub use selector::{
+    SettingSlot,
     canonical_setting_name,
 };
 
@@ -57,6 +61,7 @@ mod normalize;
 mod ownership;
 mod package;
 mod rebase;
+mod sections;
 mod selector;
 
 /// The root-manifest key holding the include index.

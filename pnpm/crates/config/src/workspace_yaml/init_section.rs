@@ -52,6 +52,7 @@ impl WorkspaceSettings {
         let Some(map) = delta.as_object_mut() else { return Ok(()) };
         Self::expand_virtual_store_delta(map)?;
         Self::expand_lockfile_delta(map)?;
+        Self::expand_scripts_delta(map)?;
         Self::expand_init_delta(map)
     }
 
@@ -59,6 +60,7 @@ impl WorkspaceSettings {
         self.flatten_release_policies();
         self.flatten_virtual_store();
         self.flatten_lockfile();
+        self.flatten_scripts();
         self.flatten_init();
     }
 

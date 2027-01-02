@@ -24,6 +24,7 @@ use super::{
     read_workspace_document,
     registries::RegistryEntry,
     release_policies::FetchSettings,
+    scripts_section::ScriptsSettings,
     virtual_store_settings::VirtualStoreSetting,
 };
 use crate::{
@@ -330,6 +331,7 @@ pub struct WorkspaceSettings {
     pub side_effects_cache_readonly: Option<bool>,
     pub fetch: Option<FetchSettings>,
     pub virtual_store: Option<VirtualStoreSetting>,
+    pub scripts: Option<ScriptsSettings>,
     pub fetch_retries: Option<u32>,
     pub fetch_retry_factor: Option<u32>,
     pub fetch_retry_mintimeout: Option<u64>,
