@@ -212,7 +212,7 @@ impl RuntimeArgs {
                 // `pnpm runtime` installs a runtime, not user packages; it has
                 // no `--allow-build`.
                 allow_build: &[],
-                off_path_bin_dir: OffPathBinDir::Refuse,
+                off_path_bin_dir: OffPathBinDir::Allow,
             },
             dir,
         ))

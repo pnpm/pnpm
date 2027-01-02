@@ -5,6 +5,10 @@ use crate::process::{
     Command,
     Stdio,
 };
+use pnpm_config::{
+    EnvVarOs,
+    Host,
+};
 use pnpm_executor::current_pnpm_exe;
 use std::{
     env,
@@ -18,8 +22,12 @@ const AUTO_SETUP_GUARD: &str = "PNPM_AUTO_SETUP_ACTIVE";
 /// Whether the user asked pnpm to run `pnpm setup` automatically for an
 /// off-path global install.
 pub(super) fn auto_setup_enabled() -> bool {
-    env::var_os("PNPM_AUTO_SETUP").is_some_and(|value| value == "1")
-        && env::var_os(AUTO_SETUP_GUARD).is_none()
+    auto_setup_enabled_with::<Host>()
+}
+
+pub(super) fn auto_setup_enabled_with<Sys: EnvVarOs>() -> bool {
+    Sys::var_os("PNPM_AUTO_SETUP").is_some_and(|value| value == "1")
+        && Sys::var_os(AUTO_SETUP_GUARD).is_none()
 }
 
 /// Run the current pnpm executable with `setup` for the resolved pnpm home,

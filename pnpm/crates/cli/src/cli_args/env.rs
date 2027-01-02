@@ -190,7 +190,7 @@ impl EnvArgs {
                 supported_architectures: config.supported_architectures.clone(),
                 // A runtime install has no user packages, so no `--allow-build`.
                 allow_build: &[],
-                off_path_bin_dir: OffPathBinDir::Refuse,
+                off_path_bin_dir: OffPathBinDir::Allow,
             },
             dir,
         ))

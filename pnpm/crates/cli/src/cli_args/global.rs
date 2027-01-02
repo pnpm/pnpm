@@ -201,16 +201,41 @@ fn allow_off_path<Reporter: self::Reporter>(
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+enum AutoSetup {
+    Disabled,
+    Enabled,
+}
+
 fn handle_off_path<Reporter: self::Reporter>(
     global_bin_dir: &Path,
     hint: &str,
     pnpm_home_dir: Option<&Path>,
 ) {
+    let auto_setup =
+        if bootstrap::auto_setup_enabled() { AutoSetup::Enabled } else { AutoSetup::Disabled };
+    handle_off_path_with::<Reporter>(
+        global_bin_dir,
+        hint,
+        pnpm_home_dir,
+        auto_setup,
+        bootstrap::setup_global_pnpm,
+    );
+}
+
+fn handle_off_path_with<Reporter: self::Reporter>(
+    global_bin_dir: &Path,
+    hint: &str,
+    pnpm_home_dir: Option<&Path>,
+    auto_setup: AutoSetup,
+    setup_global_pnpm: impl FnOnce(Option<&Path>, &Path) -> Result<(), String>,
+) {
     warn_off_path_global_bin::<Reporter>(global_bin_dir, hint);
-    if !bootstrap::auto_setup_enabled() {
-        return;
+    match auto_setup {
+        AutoSetup::Disabled => return,
+        AutoSetup::Enabled => {}
     }
-    if let Err(error) = bootstrap::setup_global_pnpm(pnpm_home_dir, global_bin_dir) {
+    if let Err(error) = setup_global_pnpm(pnpm_home_dir, global_bin_dir) {
         warn_global::<Reporter>(error);
     }
 }
