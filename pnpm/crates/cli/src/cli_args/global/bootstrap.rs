@@ -10,10 +10,7 @@ use std::{
     env,
     ffi::OsString,
     fs,
-    path::{
-        Path,
-        PathBuf,
-    },
+    path::Path,
 };
 
 const AUTO_SETUP_GUARD: &str = "PNPM_AUTO_SETUP_ACTIVE";

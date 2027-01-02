@@ -217,8 +217,8 @@ fn handle_off_path<Reporter: self::Reporter>(
 
 fn warn_off_path_global_bin<Reporter: self::Reporter>(global_bin_dir: &Path, hint: &str) {
     let message = format!(
-        "The configured global bin directory \"{}\" is not in PATH. Add it to PATH. {hint} Set PNPM_AUTO_SETUP=1 to let pnpm run setup automatically.",
-        global_bin_dir.display()
+        r#"The configured global bin directory "{}" is not in PATH. Add it to PATH. {hint} Set PNPM_AUTO_SETUP=1 to let pnpm run setup automatically."#,
+        global_bin_dir.display(),
     );
     warn_global::<Reporter>(message);
 }
