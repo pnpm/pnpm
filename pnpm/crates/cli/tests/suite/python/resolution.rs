@@ -3,6 +3,7 @@ use super::{
     mock_wheel_downloads,
     project,
     serve,
+    serve_downloads,
     wheel,
 };
 use assert_cmd::prelude::*;
@@ -34,10 +35,14 @@ async fn identical_projects_share_one_fresh_registry_resolution() {
         eprintln!("lockfile_only={lockfile_only}");
         let root = tempfile::tempdir().unwrap();
         let mut server = mockito::Server::new_async().await;
-        let mut requests =
-            serve(&mut server, "demo", &[("1.0", wheel("demo", "1.0", "", &[]))]).await;
-        let index = requests.pop().unwrap();
-        let index = index.expect(1);
+        let (_archives, index) = serve_downloads(
+            &mut server,
+            "demo",
+            &[("1.0", wheel("demo", "1.0", "", &[]), None)],
+            None,
+        )
+        .await;
+        let index = index.expect(1).create_async().await;
         project(root.path(), &server.url(), &["demo"]);
         for name in ["one", "two", "three"] {
             member(root.path(), name, &["demo"]);
@@ -123,9 +128,14 @@ async fn different_resolution_inputs_do_not_share_a_fresh_lockfile() {
         eprintln!("change={change}");
         let root = tempfile::tempdir().unwrap();
         let mut server = mockito::Server::new_async().await;
-        let mut requests =
-            serve(&mut server, "demo", &[("1.0", wheel("demo", "1.0", "", &[]))]).await;
-        let index = requests.pop().unwrap().expect(2);
+        let (_archives, index) = serve_downloads(
+            &mut server,
+            "demo",
+            &[("1.0", wheel("demo", "1.0", "", &[]), None)],
+            None,
+        )
+        .await;
+        let index = index.expect(2).create_async().await;
         project(root.path(), &server.url(), &["demo"]);
         member(
             root.path(),

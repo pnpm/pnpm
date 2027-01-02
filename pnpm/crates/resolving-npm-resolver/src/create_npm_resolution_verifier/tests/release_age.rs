@@ -210,7 +210,6 @@ async fn min_age_missing_time_fails_closed_by_default() {
         .mock("GET", "/acme")
         .with_status(200)
         .with_body(body.to_string())
-        .expect(1)
         .create_async()
         .await;
     let mut opts = default_opts(&registry);
@@ -261,7 +260,6 @@ async fn min_age_missing_time_passes_when_ignored() {
         .mock("GET", "/acme")
         .with_status(200)
         .with_body(body.to_string())
-        .expect(1)
         .create_async()
         .await;
     let mut opts = default_opts(&registry);

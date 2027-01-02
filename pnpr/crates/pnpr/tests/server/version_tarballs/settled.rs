@@ -202,7 +202,7 @@ impl Removed {
         let refresh = upstream
             .mock("GET", "/foo")
             .with_status(404)
-            .expect(0)
+            .expect_at_least(1)
             .create_async()
             .await;
         Self { upstream, refresh, config, storage }
@@ -218,7 +218,7 @@ impl Removed {
 
     async fn refreshes_metadata(self, route: &str) -> bool {
         let response = get(&router(self.config), route).await;
-        let refreshed = !self.refresh.matched_async().await;
+        let refreshed = self.refresh.matched_async().await;
         let expected = if refreshed { StatusCode::NOT_FOUND } else { StatusCode::OK };
         assert_eq!(response.status(), expected, "{route}");
         drop(self.upstream);

@@ -362,7 +362,7 @@ fn add_save_tool_ignores_cargo_enabled_and_keeps_the_requirement_given() {
     assert_eq!(manifest["devDependencies"]["faker"], "crate:fake-tool@~1.0");
     assert_eq!(manifest["dependenciesMeta"]["faker"], serde_json::json!({ "tool": true }));
     // Only the install reads the index: add saves a given requirement as is.
-    index_file.expect(1).assert();
+    index_file.assert();
 }
 
 #[test]

@@ -18,7 +18,7 @@
     "rust-audit-info": "crate:rust-audit-info@0.5.4",
     "sccache": "aqua:mozilla/sccache@0.23.0",
     "taplo": "gh-release:tamasfe/taplo@0.10.0",
-    "typos": "aqua:crate-ci/typos@1.53.0",
+    "typos": "aqua:crate-ci/typos@1.54.0",
     "vale": "aqua:vale-cli/vale@3.33.2",
     "wasm-pack": "gh-release:wasm-bindgen/wasm-pack@0.15.2"
   },

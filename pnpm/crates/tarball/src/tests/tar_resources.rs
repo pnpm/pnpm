@@ -201,7 +201,7 @@ async fn an_encoding_pnpm_did_not_offer_is_refused() {
         matches!(&error, TarballError::UnsupportedContentEncoding { encoding, .. } if encoding == "br"),
         "got {error:?}",
     );
-    mock.expect(1).assert_async().await;
+    mock.assert_async().await;
 }
 
 #[tokio::test]
