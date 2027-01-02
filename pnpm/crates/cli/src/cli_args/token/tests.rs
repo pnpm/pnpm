@@ -1,7 +1,9 @@
 use super::{
+    TokenError,
     generate_token_ids,
     redact_token_argument,
     registry::TokenItem,
+    resolve_key_to_remove,
 };
 use crate::cli_args::{
     CliArgs,
@@ -100,4 +102,43 @@ fn redacts_long_token_arguments() {
 #[test]
 fn redaction_strips_control_characters() {
     assert_eq!(redact_token_argument("ab\u{1b}[2Jcd"), "ab[2Jcd");
+}
+
+#[test]
+fn resolve_key_to_remove_rejects_empty_and_blank_identifiers() {
+    let first = TokenItem {
+        key: "abcdef111111".to_string(),
+        token: "abcdef".to_string(),
+        id: None,
+        name: None,
+        created: None,
+        readonly: false,
+        cidr_whitelist: None,
+    };
+    let second = TokenItem {
+        key: "123456789012".to_string(),
+        token: "123456".to_string(),
+        id: None,
+        name: None,
+        created: None,
+        readonly: false,
+        cidr_whitelist: None,
+    };
+    let single = [first.clone()];
+    let multiple = [first, second];
+
+    for input in ["", "   "] {
+        let single_err = resolve_key_to_remove(input, &single).unwrap_err();
+        assert!(
+            matches!(single_err.downcast_ref::<TokenError>(), Some(TokenError::KeyRequired)),
+            "expected KeyRequired for {input:?} on single token, got {single_err:?}",
+        );
+        let multiple_err = resolve_key_to_remove(input, &multiple).unwrap_err();
+        assert!(
+            matches!(multiple_err.downcast_ref::<TokenError>(), Some(TokenError::KeyRequired)),
+            "expected KeyRequired for {input:?} on multiple tokens, got {multiple_err:?}",
+        );
+    }
+
+    assert_eq!(resolve_key_to_remove("abcdef", &single).unwrap(), "abcdef111111");
 }

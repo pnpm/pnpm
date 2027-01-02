@@ -232,6 +232,9 @@ fn format_token_list_parseable(tokens: &[TokenItem]) -> String {
 }
 
 fn resolve_key_to_remove(id: &str, tokens: &[TokenItem]) -> miette::Result<String> {
+    if id.trim().is_empty() {
+        return Err(TokenError::KeyRequired.into());
+    }
     let matches: Vec<&TokenItem> = tokens
         .iter()
         .filter(|tok| tok.key.starts_with(id))
@@ -342,7 +345,12 @@ impl TokenArgs {
         retry: RetryOpts,
     ) -> miette::Result<Option<String>> {
         let ids = self.params.get(1..).unwrap_or_default();
-        if ids.is_empty() {
+        if ids.is_empty()
+            || ids
+                .iter()
+                .map(|id| id.trim())
+                .any(str::is_empty)
+        {
             return Err(TokenError::KeyRequired.into());
         }
         let tokens = fetch_token_list(url, client, auth, retry).await?;
