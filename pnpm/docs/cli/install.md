@@ -197,6 +197,38 @@ unchanged. An install failure exits with a nonzero status and writes an
 defaults to `pnpm` when no diagnostic code is available. Argument and startup
 errors can appear on stderr before the preview starts.
 
+#### Error hints
+
+Some failures include an optional `error.hint` object. For example, a frozen
+preview can fail when configuration dependencies have changed.
+
+```json
+{
+  "error": {
+    "code": "ERR_PNPM_FROZEN_LOCKFILE_WITH_OUTDATED_LOCKFILE",
+    "message": "install configurational dependencies: Cannot update configDependencies with \"frozen-lockfile\" because the lockfile is not up to date",
+    "hint": {
+      "action": "updateLockfile",
+      "message": "Regenerate the lockfile locally and review the changes before retrying."
+    }
+  }
+}
+```
+
+Use `error.code` to identify the failure and `hint.action` to choose which
+suggestion to offer. Display `hint.message` as text. Its wording can change.
+pnpm leaves the decision and any corrective action to you.
+
+| `hint.action` | When pnpm suggests it |
+| --- | --- |
+| `updateLockfile` | A frozen install finds a stale lockfile or changed settings. |
+| `checkVersion` | No published version matches the request. |
+| `fetchMetadata` | An offline resolution needs uncached package metadata. |
+
+Without `--json`, `--reporter=ndjson` puts the same optional `hint` next to
+`code` in the fatal error record on stderr. With both flags, read the hint
+from the error object on stdout.
+
 ### --fix-lockfile
 
 Fix broken lockfile entries automatically.

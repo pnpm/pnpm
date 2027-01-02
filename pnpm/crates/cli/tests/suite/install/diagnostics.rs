@@ -90,6 +90,12 @@ fn ndjson_reports_fatal_resolution_errors_with_codes_and_prefix() {
         assert_eq!(errors.len(), 1);
         assert_eq!(errors[0]["name"], "pnpm");
         assert_eq!(errors[0]["code"], code);
+        if code == "ERR_PNPM_NO_MATCHING_VERSION" {
+            assert_eq!(errors[0]["hint"]["action"], "checkVersion");
+            assert!(errors[0]["hint"]["message"].is_string());
+        } else {
+            assert!(errors[0].get("hint").is_none());
+        }
         let prefix = dunce::canonicalize(&fixture.workspace).expect("canonicalize project path");
         assert_eq!(errors[0]["prefix"], prefix.display().to_string());
         assert!(

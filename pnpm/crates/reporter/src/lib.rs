@@ -13,7 +13,10 @@
 #![cfg_attr(dylint_lib = "perfectionist", feature(register_tool))]
 #![cfg_attr(dylint_lib = "perfectionist", register_tool(perfectionist))]
 
-pub use fatal_error::FatalErrorLog;
+pub use fatal_error::{
+    FatalErrorLog,
+    RemediationHint,
+};
 
 pub use dependencies::{
     AddedRoot,

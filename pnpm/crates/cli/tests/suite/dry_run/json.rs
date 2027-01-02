@@ -257,9 +257,51 @@ fn failures_preserve_diagnostic_codes_without_a_preview() {
         let report = document(&output);
         assert_eq!(report["error"]["code"], code, "{report}");
         assert!(report["error"]["message"].is_string(), "{report}");
+        if code == "ERR_PNPM_NO_OFFLINE_META" {
+            assert_eq!(report["error"]["hint"]["action"], "fetchMetadata");
+            assert!(report["error"]["hint"]["message"].is_string());
+        } else {
+            assert!(report["error"].get("hint").is_none(), "{report}");
+        }
         assert!(report.get("lockfiles").is_none(), "{report}");
         assert!(!fixture.workspace.join("node_modules").exists());
     }
+}
+
+#[test]
+fn resolution_hint_stays_in_the_redirected_error_document() {
+    let project = CommandTempCwd::init().add_mocked_registry();
+    let dir = &project.workspace;
+    write_manifest_value(
+        dir,
+        &json!({"dependencies": {"@pnpm.e2e/foo": "999.0.0"}, "pnpm": {"overrides": {}}}),
+    );
+    let path = dir.join("failure.json");
+    let output = pnpm_at(dir)
+        .with_args(PREVIEW)
+        .with_arg("--reporter=ndjson")
+        .with_stdout(fs::File::create(&path).unwrap().into())
+        .output()
+        .unwrap();
+    assert_failure(&output);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("pnpm.overrides"), "{stderr}");
+    assert!(!stderr.contains("checkVersion"), "{stderr}");
+    let expected = preview(dir, &[]);
+    assert_failure(&expected);
+    assert_eq!(fs::read(path).unwrap(), expected.stdout);
+    let report = document(&expected);
+    let error = &report["error"];
+    assert_eq!(error["code"], "ERR_PNPM_NO_MATCHING_VERSION");
+    assert!(error["message"].is_string());
+    assert_eq!(error["hint"]["action"], "checkVersion");
+    assert!(
+        error["hint"]["message"]
+            .as_str()
+            .is_some_and(|text| !text.is_empty()),
+    );
+    assert!(!dir.join("pnpm-lock.yaml").exists());
+    assert!(!dir.join("node_modules").exists());
 }
 
 #[test]
@@ -350,6 +392,11 @@ fn preview_never_bootstraps_config_dependencies() {
     let fixture = WorkspaceFixture::new();
     fixture.write_root_manifest("root", ManifestDeps::default());
     fixture.append_workspace_yaml("configDependencies:\n  '@pnpm.e2e/foo': 1.0.0\n");
+    let frozen = preview(&fixture.workspace, &["--frozen-lockfile"]);
+    assert_failure(&frozen);
+    let report = document(&frozen);
+    assert_eq!(report["error"]["code"], "ERR_PNPM_FROZEN_LOCKFILE_WITH_OUTDATED_LOCKFILE");
+    assert_eq!(report["error"]["hint"]["action"], "updateLockfile");
     let output = preview(&fixture.workspace, &[]);
     assert_failure(&output);
     assert_eq!(document(&output)["error"]["code"], "ERR_PNPM_CONFIG_DEPS_NOT_INSTALLED");

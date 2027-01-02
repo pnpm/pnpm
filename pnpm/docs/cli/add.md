@@ -290,6 +290,7 @@ The preview covers project dependencies. It cannot run with `--global`,
 It does not save build approvals. Warnings and progress go to stderr, including
 events from `--reporter=ndjson`. On resolution failure, pnpm exits with a
 nonzero status and writes an `error` object with `code` and `message` to stdout.
+The error can include the same [hint](./install.md#error-hints) as an install failure.
 Argument and startup errors can appear on stderr before the preview starts.
 
 ### --lockfile-only

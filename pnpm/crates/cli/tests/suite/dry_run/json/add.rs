@@ -141,7 +141,9 @@ fn failure_leaves_the_project_untouched_and_reports_the_resolution_error() {
         &["example@link:./example", "--offline", "--reporter=ndjson", "--allow-build=example"],
     );
     assert_failure(&output);
-    assert_eq!(document(&output)["error"]["code"], "ERR_PNPM_NO_OFFLINE_META");
+    let report = document(&output);
+    assert_eq!(report["error"]["code"], "ERR_PNPM_NO_OFFLINE_META");
+    assert_eq!(report["error"]["hint"]["action"], "fetchMetadata");
     assert!(!project.workspace.join("node_modules").exists());
 }
 
