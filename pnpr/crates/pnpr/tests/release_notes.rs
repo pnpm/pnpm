@@ -21,6 +21,7 @@ use pnpr::{
     Config,
     MaxUsers,
     router,
+    router_with_auth,
 };
 use pnpr_config::DatabaseBackend;
 use pnpr_fixtures::MockConfigPresets;
@@ -413,4 +414,151 @@ async fn a_publication_note_added_and_deleted_after_publishing_is_not_linked() {
     let note = send(&app, "GET", "/npm/unlinked/1.0.0/notes", None, Body::empty()).await;
     assert_eq!(note.status, StatusCode::NOT_FOUND);
     assert_eq!(note.header("link"), None);
+}
+
+async fn send_json(
+    app: &Router,
+    method: &str,
+    path: &str,
+    token: Option<&str>,
+    payload: &Value,
+) -> Answer {
+    let mut request = Request::builder()
+        .method(method)
+        .uri(path)
+        .header(header::CONTENT_TYPE, "application/json");
+    if let Some(token) = token {
+        request = request.header(header::AUTHORIZATION, format!("Bearer {token}"));
+    }
+    let response = app
+        .clone()
+        .oneshot(
+            request
+                .body(json_body(payload))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let (parts, body) = response.into_parts();
+    let body = to_bytes(body, usize::MAX).await.unwrap().to_vec();
+    Answer { status: parts.status, headers: parts.headers, body }
+}
+
+async fn register_user(app: &Router, username: &str) -> String {
+    let body = json!({ "name": username, "password": "secret123", "type": "user", "roles": [] });
+    let answer =
+        send_json(app, "PUT", &format!("/-/user/org.couchdb.user:{username}"), None, &body).await;
+    assert_eq!(answer.status, StatusCode::CREATED, "{}", answer.text());
+    answer.json()["token"]
+        .as_str()
+        .unwrap()
+        .to_string()
+}
+
+#[tokio::test]
+async fn publication_notes_require_annotate_on_every_member() {
+    let tmp = TempDir::new().unwrap();
+    let storage = tmp.path().join("storage");
+    std::fs::create_dir_all(&storage).unwrap();
+    let yaml = format!(
+        concat!(
+            "storage: {}\n",
+            "auth:\n",
+            "  registryAdmins: [root]\n",
+            "  users:\n",
+            "    maxUsers: 100\n",
+            "registries:\n",
+            "  local:\n",
+            "    type: hosted\n",
+            "    namespace: ''\n",
+            "    packages:\n",
+            "      '**': {{}}\n",
+            "defaultRegistry: local\n",
+        ),
+        storage.display(),
+    );
+    let listen = SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 4873));
+    let config = crate::managed_registries::managed_config(
+        &tmp.path().join("config.yaml"),
+        &yaml,
+        listen,
+        Some("http://example.test".to_string()),
+    )
+    .await;
+    let auth = crate::tokens::seeded_auth(&config, &[("root", "secret123"), ("bob", "secret123")]);
+    let app = router_with_auth(config, auth);
+    let root = register_user(&app, "root").await;
+    let bob = register_user(&app, "bob").await;
+
+    let extra = json!({ "type": "hosted", "namespace": "extra" });
+    let created =
+        send_json(&app, "PUT", "/-/pnpr/v0/admin/registries/extra", Some(&root), &extra).await;
+    assert_eq!(created.status, StatusCode::OK, "{}", created.text());
+
+    let grant_path = "/-/pnpr/v0/admin/grants/extra";
+    let grant_publish = json!({
+        "registries": ["extra"],
+        "subjects": { "$all": ["read"], "bob": ["publish"] },
+    });
+    let granted = send_json(&app, "PUT", grant_path, Some(&root), &grant_publish).await;
+    assert_eq!(granted.status, StatusCode::OK, "{}", granted.text());
+
+    let batch = json!({
+        "name": "v1.0.0",
+        "notes": "## Initial\n",
+        "packages": [
+            publish_doc("alpha", "1.0.0", b"alpha"),
+            publish_doc("beta", "1.0.0", b"beta"),
+        ],
+    });
+    let published =
+        send_json(&app, "PUT", "/npm/~extra/-/pnpr/v0/publish", Some(&bob), &batch).await;
+    assert_eq!(published.status, StatusCode::CREATED, "{}", published.text());
+
+    let note_path = "/-/publications/extra/v1.0.0/notes";
+    let publish_edit = send(&app, "PUT", note_path, Some(&bob), Body::from("## Smuggled\n")).await;
+    assert_eq!(publish_edit.status, StatusCode::FORBIDDEN, "{}", publish_edit.text());
+    let publish_delete = send(&app, "DELETE", note_path, Some(&bob), Body::empty()).await;
+    assert_eq!(publish_delete.status, StatusCode::FORBIDDEN, "{}", publish_delete.text());
+    let unchanged = send(&app, "GET", note_path, Some(&bob), Body::empty()).await;
+    assert_eq!((unchanged.status, unchanged.text()), (StatusCode::OK, "## Initial\n"));
+
+    let grant_read = json!({ "registries": ["extra"], "subjects": { "$all": ["read"] } });
+    let updated = send_json(&app, "PUT", grant_path, Some(&root), &grant_read).await;
+    assert_eq!(updated.status, StatusCode::OK, "{}", updated.text());
+    let grant_alpha_only = json!({
+        "registries": ["extra"],
+        "include": ["alpha"],
+        "subjects": { "bob": ["annotate"] },
+    });
+    let partial = send_json(
+        &app,
+        "PUT",
+        "/-/pnpr/v0/admin/grants/alpha-only",
+        Some(&root),
+        &grant_alpha_only,
+    )
+    .await;
+    assert_eq!(partial.status, StatusCode::OK, "{}", partial.text());
+
+    let partial_edit = send(&app, "PUT", note_path, Some(&bob), Body::from("## Partial\n")).await;
+    assert_eq!(partial_edit.status, StatusCode::FORBIDDEN, "{}", partial_edit.text());
+    let partial_delete = send(&app, "DELETE", note_path, Some(&bob), Body::empty()).await;
+    assert_eq!(partial_delete.status, StatusCode::FORBIDDEN, "{}", partial_delete.text());
+
+    let grant_annotate = json!({
+        "registries": ["extra"],
+        "subjects": { "$all": ["read"], "bob": ["annotate"] },
+    });
+    let updated = send_json(&app, "PUT", grant_path, Some(&root), &grant_annotate).await;
+    assert_eq!(updated.status, StatusCode::OK, "{}", updated.text());
+
+    let edited = send(&app, "PUT", note_path, Some(&bob), Body::from("## Edited\n")).await;
+    assert_eq!(edited.status, StatusCode::NO_CONTENT, "{}", edited.text());
+    let read_after_edit = send(&app, "GET", note_path, Some(&bob), Body::empty()).await;
+    assert_eq!((read_after_edit.status, read_after_edit.text()), (StatusCode::OK, "## Edited\n"));
+    let deleted = send(&app, "DELETE", note_path, Some(&bob), Body::empty()).await;
+    assert_eq!(deleted.status, StatusCode::NO_CONTENT, "{}", deleted.text());
+    let read_after_delete = send(&app, "GET", note_path, Some(&bob), Body::empty()).await;
+    assert_eq!(read_after_delete.status, StatusCode::NOT_FOUND);
 }

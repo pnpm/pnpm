@@ -289,7 +289,7 @@ impl From<ReadablePublicationNote> for super::notes::PublicationLink {
 }
 
 /// `GET|PUT|DELETE /-/publications/{namespace}/{id-or-name}/notes`. Reading needs
-/// read access to every member, writing the `publish` rule of every member.
+/// read access to every member, writing the `annotate` rule of every member.
 pub(super) async fn serve_publication_note(
     State(state): State<AppState>,
     AuthedCaller(identity): AuthedCaller,
@@ -346,7 +346,7 @@ async fn change_publication_note(
     text: Option<String>,
 ) -> Result<Response, RegistryError> {
     for member in &publication.members {
-        authorize_member_publish(state, identity, &publication.namespace, member).await?;
+        authorize_member_annotate(state, identity, &publication.namespace, member).await?;
     }
     let principal = identity
         .user_id()
@@ -367,9 +367,9 @@ async fn change_publication_note(
     Ok(axum::http::StatusCode::NO_CONTENT.into_response())
 }
 
-/// Check the `publish` rule of the hosted registry of `namespace` that serves
+/// Check the `annotate` rule of the hosted registry of `namespace` that serves
 /// the member's package: one of its ecosystem whose patterns claim it.
-async fn authorize_member_publish(
+async fn authorize_member_annotate(
     state: &AppState,
     identity: &Identity,
     namespace: &str,
@@ -389,6 +389,6 @@ async fn authorize_member_publish(
         });
     let Some(source) = source else { return Err(RegistryError::NotFound) };
     let hosted = RegistrySource::Hosted(source);
-    authorize_package(state, identity, &hosted, &member.name, Action::Publish, Some(namespace))
+    authorize_package(state, identity, &hosted, &member.name, Action::Annotate, Some(namespace))
         .await
 }
