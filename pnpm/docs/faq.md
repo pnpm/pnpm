@@ -105,7 +105,7 @@ redundant packages.
 
 ## `pnpm` does not work with &lt;YOUR-PROJECT-HERE>?
 
-In most cases it means that one of the dependencies require packages not
+In most cases it means that one of the dependencies requires packages not
 declared in `package.json`. It is a common mistake caused by flat
 `node_modules`. If this happens, this is an error in the dependency and the
 dependency should be fixed. That might take time though, so pnpm supports
@@ -126,7 +126,7 @@ its own list of deps.
 The easiest solution to resolve missing dependencies of the buggy packages is to
 **add `iterall` as a dependency to our project's `package.json`**.
 
-You can do so, by installing it via `pnpm add iterall`, and will be
+You can do so by installing it via `pnpm add iterall`; it will be
 automatically added to your project's `package.json`.
 
 ```json title="package.json"
