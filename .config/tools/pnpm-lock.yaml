@@ -259,7 +259,7 @@ snapshots:
 					"optional": true,
 				},
 				"typos": {
-					"specifier": "aqua:crate-ci/typos@1.53.0",
+					"specifier": "aqua:crate-ci/typos@1.54.0",
 					"optional": true,
 				},
 				"vale": {
@@ -1601,19 +1601,19 @@ snapshots:
 			"hasBin": true,
 		},
 
-		"typos@aqua:crate-ci/typos@1.53.0": {
+		"typos@aqua:crate-ci/typos@1.54.0": {
 			"resolution": {
 				"type": "variations",
 				"variants": [
 					{
-						"integrity": "sha256-6fetdnM2ZhoitJd+kpvbj+89PR3bYw4MrOZRBY52JoE=",
+						"integrity": "sha256-EhEShThqWqwHhVR/RHLyDYIZS5X+DbW99SXq4gu5xSs=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"typos": "typos",
 							},
 							"type": "binary",
-							"url": "https://github.com/crate-ci/typos/releases/download/v1.53.0/typos-v1.53.0-x86_64-unknown-linux-musl.tar.gz",
+							"url": "https://github.com/crate-ci/typos/releases/download/v1.54.0/typos-v1.54.0-x86_64-unknown-linux-musl.tar.gz",
 						},
 						"targets": [
 							{
@@ -1628,14 +1628,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-g23AULo49yjsjtNey21H0pWaimqfIgA8LawOCOYF9+Y=",
+						"integrity": "sha256-o6OeTwwQjifsOKmE+bDH+rKPK+ylFSt2TJ3353s8kkI=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"typos": "typos",
 							},
 							"type": "binary",
-							"url": "https://github.com/crate-ci/typos/releases/download/v1.53.0/typos-v1.53.0-aarch64-unknown-linux-musl.tar.gz",
+							"url": "https://github.com/crate-ci/typos/releases/download/v1.54.0/typos-v1.54.0-aarch64-unknown-linux-musl.tar.gz",
 						},
 						"targets": [
 							{
@@ -1650,14 +1650,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-UyTXitjg7gV55RX9+0c8VzC1x267w9qZgy9cSL0I47I=",
+						"integrity": "sha256-UZOAaC7bIDY23rdjaxfBr8MoVE8hP0ym4Ta6Q2jfBhY=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"typos": "typos",
 							},
 							"type": "binary",
-							"url": "https://github.com/crate-ci/typos/releases/download/v1.53.0/typos-v1.53.0-x86_64-apple-darwin.tar.gz",
+							"url": "https://github.com/crate-ci/typos/releases/download/v1.54.0/typos-v1.54.0-x86_64-apple-darwin.tar.gz",
 						},
 						"targets": [
 							{
@@ -1667,14 +1667,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-pId+nscGLc1BFaZRhMMUUtvcWfBuQsgeE6IjBxDZJxc=",
+						"integrity": "sha256-7sr9UEObp5MVaoR6rvA1lei580hCKakD9/kFLrkVFoc=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"typos": "typos",
 							},
 							"type": "binary",
-							"url": "https://github.com/crate-ci/typos/releases/download/v1.53.0/typos-v1.53.0-aarch64-apple-darwin.tar.gz",
+							"url": "https://github.com/crate-ci/typos/releases/download/v1.54.0/typos-v1.54.0-aarch64-apple-darwin.tar.gz",
 						},
 						"targets": [
 							{
@@ -1684,14 +1684,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-J12R9PaVzSah8pYVTkBz/x77vn673W0EHtXNXdluvxs=",
+						"integrity": "sha256-N8BM47ZDRYcf4S8TcCywYNtgm217mqfOYXYw2ik6Xeo=",
 						"resolution": {
 							"archive": "zip",
 							"bin": {
 								"typos": "typos.exe",
 							},
 							"type": "binary",
-							"url": "https://github.com/crate-ci/typos/releases/download/v1.53.0/typos-v1.53.0-x86_64-pc-windows-msvc.zip",
+							"url": "https://github.com/crate-ci/typos/releases/download/v1.54.0/typos-v1.54.0-x86_64-pc-windows-msvc.zip",
 						},
 						"targets": [
 							{
@@ -1706,7 +1706,7 @@ snapshots:
 					},
 				],
 			},
-			"version": "1.53.0",
+			"version": "1.54.0",
 			"hasBin": true,
 		},
 
