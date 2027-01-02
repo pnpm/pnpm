@@ -123,11 +123,7 @@ This creates a flat `node_modules` structure similar to the one created by `npm`
 In the following example, a dependency does **not** have the `iterall` module in
 its own list of deps.
 
-The easiest solution to resolve missing dependencies of the buggy packages is to
-**add `iterall` as a dependency to our project's `package.json`**.
-
-You can do so by installing it via `pnpm add iterall`; it will be
-automatically added to your project's `package.json`.
+Run `pnpm add iterall` to add it to your project's `package.json`.
 
 ```json title="package.json"
   "dependencies": {
