@@ -108,7 +108,8 @@ pub(crate) struct CatalogDecisionOutcome {
 ///
 /// Returns `Err` (under [`CatalogMode::Strict`]) when the wanted version
 /// disagrees with an existing catalog entry; emits a `pnpm` warning and
-/// returns [`CatalogDecision::KeepDirect`] under [`CatalogMode::Prefer`].
+/// returns [`CatalogDecision::KeepDirect`] under [`CatalogMode::Prefer`] and,
+/// when `save_catalog_name` is set, under [`CatalogMode::Manual`].
 pub fn decide_catalog<Reporter: self::Reporter>(
     catalog_mode: CatalogMode,
     save_catalog_name: Option<&str>,
@@ -229,7 +230,8 @@ fn catalog_mismatch(
             catalog_dep: format!("{}@{entry}", dep.alias),
             wanted_dep: format!("{}@{}", dep.alias, dep.bare_specifier),
         }),
-        CatalogMode::Prefer => Ok(CatalogDecisionOutcome {
+        // Manual mode gets here only when a catalog to save to was given.
+        CatalogMode::Prefer | CatalogMode::Manual => Ok(CatalogDecisionOutcome {
             decision: CatalogDecision::KeepDirect,
             warning: Some(LogEvent::Pnpm(PnpmLog {
                 level: LogLevel::Warn,
@@ -240,9 +242,6 @@ fn catalog_mismatch(
                 prefix: prefix.to_string(),
             })),
         }),
-        CatalogMode::Manual => {
-            Ok(CatalogDecisionOutcome { decision: CatalogDecision::KeepDirect, warning: None })
-        }
     }
 }
 
