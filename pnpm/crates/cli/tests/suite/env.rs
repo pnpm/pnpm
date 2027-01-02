@@ -126,6 +126,7 @@ fn use_warns_and_continues_when_the_global_bin_is_not_on_path() {
 
     let pnpm_home = root.path().join("pnpm_home");
     let output = pacquet
+        .without_env("PNPM_AUTO_SETUP")
         .with_env("PNPM_HOME", &pnpm_home)
         .with_env("XDG_STATE_HOME", root.path().join("state"))
         .with_env("XDG_CONFIG_HOME", root.path().join("config"))

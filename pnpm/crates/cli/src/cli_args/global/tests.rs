@@ -1108,10 +1108,10 @@ fn off_path_warning_is_the_only_event_when_auto_setup_is_skipped() {
     }
 
     let dir = tempfile::tempdir().expect("create temp directory");
-    let bin_dir = dir.path().join("bin");
+    let pnpm_home = dir.path().join("pnpm-home");
+    let bin_dir = pnpm_home.join("bin");
     fs::create_dir_all(&bin_dir).expect("create global bin directory");
     fs::write(bin_dir.join("pnpm"), "").expect("create global pnpm");
-    let pnpm_home = dir.path().join("pnpm-home");
     let hint = r#"Run "pnpm setup" to create it automatically."#;
 
     handle_off_path_with::<RecordingReporter>(
@@ -1122,7 +1122,6 @@ fn off_path_warning_is_the_only_event_when_auto_setup_is_skipped() {
         bootstrap::setup_global_pnpm,
     );
 
-    assert!(!pnpm_home.exists(), "skipped setup must not create the pnpm home");
     let captured = EVENTS.lock().unwrap();
     let expected = format!(
         r#"The configured global bin directory "{}" is not in PATH. Add it to PATH. {hint} Set PNPM_AUTO_SETUP=1 to let pnpm run setup automatically."#,
@@ -1176,6 +1175,55 @@ fn failed_auto_setup_warns_after_the_off_path_warning() {
                 LogEvent::Global(GlobalLog { level: LogLevel::Warn, message: first }),
                 LogEvent::Global(GlobalLog { level: LogLevel::Warn, message: second }),
             ] if *first == expected_off_path && *second == expected_setup_failure
+        ),
+        "unexpected event sequence: {captured:?}",
+    );
+}
+
+#[test]
+fn custom_global_bin_dir_skips_auto_setup_with_warning() {
+    static EVENTS: std::sync::Mutex<Vec<LogEvent>> = std::sync::Mutex::new(Vec::new());
+    EVENTS.lock().unwrap().clear();
+
+    struct RecordingReporter;
+    impl Reporter for RecordingReporter {
+        fn emit(event: &LogEvent) {
+            EVENTS
+                .lock()
+                .unwrap()
+                .push(event.clone());
+        }
+    }
+
+    let dir = tempfile::tempdir().expect("create temp directory");
+    let pnpm_home = dir.path().join("pnpm-home");
+    let bin_dir = dir.path().join("custom-bin");
+    let hint = r#"Run "pnpm setup" to create it automatically."#;
+    handle_off_path_with::<RecordingReporter>(
+        &bin_dir,
+        hint,
+        Some(&pnpm_home),
+        AutoSetup::Enabled,
+        bootstrap::setup_global_pnpm,
+    );
+
+    let captured = EVENTS.lock().unwrap();
+    let expected_off_path = format!(
+        r#"The configured global bin directory "{}" is not in PATH. Add it to PATH. {hint} Set PNPM_AUTO_SETUP=1 to let pnpm run setup automatically."#,
+        bin_dir.display(),
+    );
+    let expected_skip = format!(
+        r#"Skipped automatic setup because the global bin directory "{}" is not the pnpm home bin directory "{}". Add the global bin directory to PATH manually."#,
+        bin_dir.display(),
+        pnpm_home.join("bin").display(),
+    );
+    assert!(
+        matches!(
+            captured.as_slice(),
+            [
+                LogEvent::Global(GlobalLog { level: LogLevel::Warn, message: first }),
+                LogEvent::Global(GlobalLog { level: LogLevel::Warn, message: second }),
+            ] if *first == expected_off_path && *second == expected_skip
         ),
         "unexpected event sequence: {captured:?}",
     );

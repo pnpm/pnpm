@@ -42,6 +42,14 @@ pub(super) fn setup_global_pnpm(
                 .to_string(),
         );
     };
+    let pnpm_bin_dir = pnpm_home.join("bin");
+    if global_bin_dir != pnpm_bin_dir {
+        return Err(format!(
+            r#"Skipped automatic setup because the global bin directory "{}" is not the pnpm home bin directory "{}". Add the global bin directory to PATH manually."#,
+            global_bin_dir.display(),
+            pnpm_bin_dir.display(),
+        ));
+    }
     if has_global_pnpm(pnpm_home, global_bin_dir) {
         return Ok(());
     }
@@ -60,6 +68,9 @@ fn run_setup(pnpm_home: &Path, global_bin_dir: &Path) -> Result<(), String> {
     let exe = current_pnpm_exe()
         .map_err(|error| format!("Failed to locate the running pnpm executable: {error}"))?;
     let mut command = Command::new(exe);
+    // The `pm` prefix forces the built-in setup so a project `setup` script
+    // cannot run during automatic setup.
+    command.arg("pm");
     command.arg("setup");
     command.env("PNPM_HOME", pnpm_home);
     command.env(AUTO_SETUP_GUARD, "1");
