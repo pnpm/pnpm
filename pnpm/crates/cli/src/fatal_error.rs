@@ -61,6 +61,9 @@ pub(crate) fn remediation_hint(code: &str) -> Option<RemediationHint> {
     match code {
         "ERR_PNPM_OUTDATED_LOCKFILE"
         | "ERR_PNPM_FROZEN_LOCKFILE_WITH_OUTDATED_LOCKFILE"
+        | "ERR_PNPM_PACKAGE_MANAGER_NO_IMPORTER"
+        | "ERR_PNPM_INCONSISTENT_PATCH_HASH"
+        | "ERR_PNPM_UNCHECKABLE_PATCH_HASH"
         | "ERR_PNPM_LOCKFILE_CONFIG_MISMATCH" => Some(RemediationHint::UpdateLockfile(
             "Regenerate the lockfile locally and review the changes before retrying.",
         )),
@@ -68,8 +71,11 @@ pub(crate) fn remediation_hint(code: &str) -> Option<RemediationHint> {
             "Compare the requested version and any overrides with the versions in the configured registry.",
         )),
         "ERR_PNPM_NO_OFFLINE_META" => Some(RemediationHint::FetchMetadata(
-            "If network access is allowed, retry without --offline to fetch the missing package metadata.",
+            "If network access is allowed, disable offline mode to fetch the missing metadata. For pnpm install and pnpm add, retry with --no-offline.",
         )),
         _ => None,
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -221,7 +221,7 @@ pnpm leaves the decision and any corrective action to you.
 
 | `hint.action` | When pnpm suggests it |
 | --- | --- |
-| `updateLockfile` | A frozen install finds a stale lockfile or changed settings. |
+| `updateLockfile` | A frozen install finds outdated settings, a missing project entry, stale dependencies or invalid patch hashes. |
 | `checkVersion` | No published version matches the request. |
 | `fetchMetadata` | An offline resolution needs uncached package metadata. |
 

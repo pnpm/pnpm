@@ -269,6 +269,30 @@ fn failures_preserve_diagnostic_codes_without_a_preview() {
 }
 
 #[test]
+fn offline_hint_accounts_for_workspace_configuration() {
+    let project = CommandTempCwd::init().add_recording_mocked_registry();
+    let dir = &project.workspace;
+    write_manifest_value(dir, &json!({"dependencies": {"@pnpm.e2e/foo": "1.0.0"}}));
+    append_workspace_yaml_key(dir, "offline", true);
+    let registry = &project.npmrc_info.mock_instance;
+    let output = preview(dir, &[]);
+    assert_failure(&output);
+    let report = document(&output);
+    let error = &report["error"];
+    assert_eq!(error["code"], "ERR_PNPM_NO_OFFLINE_META");
+    assert_eq!(error["hint"]["action"], "fetchMetadata");
+    assert!(
+        error["hint"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("--no-offline"),
+    );
+    assert!(registry.take_requests().is_empty());
+    assert_success(&preview(dir, &["--no-offline"]));
+    assert!(!registry.take_requests().is_empty());
+}
+
+#[test]
 fn resolution_hint_stays_in_the_redirected_error_document() {
     let project = CommandTempCwd::init().add_mocked_registry();
     let dir = &project.workspace;
