@@ -225,6 +225,7 @@ struct SbomResult {
     components: Vec<SbomComponent>,
     relationships: Vec<SbomRelationship>,
     root_name: String,
+    root_has_name: bool,
     root_version: String,
     root_type: SbomComponentType,
     root_license: Option<String>,
@@ -455,8 +456,7 @@ impl SbomArgs {
                 Some(importer_id),
                 installed,
             )?;
-            // A project with no manifest of its own describes nothing.
-            if result.root_name == "unknown" {
+            if !result.root_has_name {
                 continue;
             }
             let output = self.serialize(&result, authors, compact);
