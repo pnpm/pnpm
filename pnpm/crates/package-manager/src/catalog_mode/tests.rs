@@ -444,6 +444,45 @@ fn save_catalog_name_targets_a_named_catalog() {
 }
 
 #[test]
+fn save_catalog_name_warns_when_the_catalog_has_another_version() {
+    let catalogs = catalogs(&[("default", &[("is-positive", "1.0.0")])]);
+    let outcome = super::decide_catalog_outcome(
+        CatalogMode::Manual,
+        Some("default"),
+        &catalogs,
+        &dep("is-positive", "2.0.0"),
+        "/repo",
+    )
+    .unwrap();
+    assert_eq!(outcome.decision, CatalogDecision::KeepDirect);
+    let Some(pnpm_reporter::LogEvent::Pnpm(warning)) = outcome.warning else {
+        panic!("expected a warning that the catalog was not used");
+    };
+    assert_eq!(
+        warning.message,
+        r#"Catalog version mismatch for "is-positive": using direct version "2.0.0" instead of catalog version "1.0.0"."#,
+    );
+}
+
+#[test]
+fn save_catalog_name_does_not_warn_about_an_explicit_reference_to_another_catalog() {
+    let catalogs = catalogs(&[
+        ("tools", &[("is-positive", "1.0.0")]),
+        ("custom", &[("is-positive", "1.0.0")]),
+    ]);
+    let outcome = super::decide_catalog_outcome(
+        CatalogMode::Manual,
+        Some("tools"),
+        &catalogs,
+        &dep("is-positive", "catalog:custom"),
+        "/repo",
+    )
+    .unwrap();
+    assert_eq!(outcome.decision, CatalogDecision::KeepDirect);
+    assert!(outcome.warning.is_none());
+}
+
+#[test]
 fn prefer_warns_and_keeps_the_direct_version_on_mismatch() {
     use pnpm_reporter::{
         LogEvent,
