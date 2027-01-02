@@ -249,6 +249,43 @@ fn token_revoke_requires_key_argument() {
 }
 
 #[test]
+fn token_revoke_rejects_empty_or_blank_argument() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let mut server = mockito::Server::new();
+    let registry = format!("{}/", server.url());
+    let list_mock = server
+        .mock("GET", "/-/npm/v1/tokens")
+        .expect(0)
+        .create();
+    let delete_mock = server
+        .mock("DELETE", mockito::Matcher::Any)
+        .expect(0)
+        .create();
+    let auth_file = configure(root.path(), &workspace, &registry, Some("test-token"));
+
+    for args in [
+        vec!["token", "revoke", ""],
+        vec!["token", "revoke", "   "],
+        vec!["token", "revoke", "aaaaaa", ""],
+    ] {
+        let output = pnpm_at(&workspace)
+            .with_arg("--npmrc-auth-file")
+            .with_arg(&auth_file)
+            .with_args(&args)
+            .output()
+            .expect("spawn pacquet token revoke");
+
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        eprintln!("args={args:?}\nstderr={stderr}");
+        assert!(!output.status.success());
+        assert!(stderr.contains("ERR_PNPM_TOKEN_KEY_REQUIRED"));
+    }
+
+    list_mock.assert();
+    delete_mock.assert();
+}
+
+#[test]
 fn token_list_follows_next_page() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
     let mut server = mockito::Server::new();
