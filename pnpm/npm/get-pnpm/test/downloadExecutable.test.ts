@@ -70,7 +70,10 @@ let tarballEmptiesRemaining = 0
 
 // Node applies a proxy after startup from 24.14; before that the request goes
 // direct, which the proxy tests have nothing to say about.
-const PROXY_UNSUPPORTED = typeof (http as { setGlobalProxyFromEnv?: unknown }).setGlobalProxyFromEnv !== 'function'
+const { setGlobalProxyFromEnv } = http as typeof http & {
+  setGlobalProxyFromEnv?: (env: NodeJS.ProcessEnv) => () => void
+}
+const PROXY_UNSUPPORTED = setGlobalProxyFromEnv == null
 
 describe('downloadPnpmExecutable', () => {
   before(async () => {
@@ -88,6 +91,8 @@ describe('downloadPnpmExecutable', () => {
 
     probe = http.createServer((req, res) => {
       probeRequests++
+      // A reused CONNECT tunnel would hide a missing proxy restore.
+      res.setHeader('Connection', 'close')
       res.end()
     })
     await listen(probe)
@@ -239,7 +244,7 @@ describe('downloadPnpmExecutable', () => {
     await withEnv({ HTTP_PROXY: addressOf(proxy), NO_PROXY: undefined }, async () => {
       await download(destIn('restored'))
       proxiedOrigins = []
-      await fetch(`${registry}${packageNameFor()}/${VERSION}`)
+      await fetch(`${addressOf(probe)}/released`)
     })
 
     assert.deepEqual(proxiedOrigins, [], 'a request after the download went direct')
@@ -780,6 +785,9 @@ function tunnelProxyConnection (req: http.IncomingMessage, socket: Duplex, head:
 async function withEnv (vars: Record<string, string | undefined>, fn: () => Promise<void>): Promise<void> {
   const names = ['HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'no_proxy']
   const saved = Object.fromEntries(names.map((name) => [name, process.env[name]]))
+  // NODE_USE_ENV_PROXY can leave fetch using the startup proxy after the
+  // environment changes. Give each proxy test a direct route to its fixtures.
+  const restoreProxy = setGlobalProxyFromEnv?.({ HTTP_PROXY: addressOf(proxy), NO_PROXY: '127.0.0.1' })
   for (const name of names) delete process.env[name]
   for (const [name, value] of Object.entries(vars)) {
     if (value !== undefined) process.env[name] = value
@@ -787,6 +795,7 @@ async function withEnv (vars: Record<string, string | undefined>, fn: () => Prom
   try {
     await fn()
   } finally {
+    restoreProxy?.()
     for (const name of names) {
       if (saved[name] === undefined) delete process.env[name]
       else process.env[name] = saved[name]
