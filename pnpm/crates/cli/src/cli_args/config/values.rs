@@ -14,7 +14,10 @@ use pnpm_config::{
     protected_settings,
     refused_keys,
 };
-use pnpm_workspace::LOCKFILE_FIELD_ALIASES;
+use pnpm_workspace::{
+    LOCKFILE_FIELD_ALIASES,
+    SCRIPTS_FIELD_ALIASES,
+};
 use serde_json::{
     Map,
     Value,
@@ -258,6 +261,10 @@ fn lookup_config(config: &Config, key: &str, is_scoped: bool) -> Option<Value> {
     // excludes internal/sensitive fields.
     let camel = naming_cases::to_camel_case(key);
     let record = config_to_record(config);
+    if camel == "scripts" {
+        let section = grouped_section(&record, "scripts", &SCRIPTS_FIELD_ALIASES);
+        return (!section.is_empty()).then_some(Value::Object(section));
+    }
     record.get(&camel).cloned()
 }
 
@@ -318,10 +325,10 @@ fn lookup_by_property_path(config: &Config, property_path: &str) -> Result<Value
     }
     let mut record = config_to_record(config);
     if let [Segment::Key(root), _, ..] = &segments[..]
-        && root == "lockfile"
+        && let Some(aliases) = section_aliases(root)
     {
-        let section = grouped_lockfile_section(&record);
-        record.insert("lockfile".to_string(), section);
+        let section = grouped_section(&record, root, aliases);
+        record.insert(root.clone(), Value::Object(section));
     }
     let record = Value::Object(record);
     if segments.is_empty() {
@@ -332,15 +339,27 @@ fn lookup_by_property_path(config: &Config, property_path: &str) -> Result<Value
         .unwrap_or(Value::Null))
 }
 
-/// The `lockfile` section of `record`, with the fields the record holds as
-/// flat settings.
-fn grouped_lockfile_section(record: &Map<String, Value>) -> Value {
-    let mut section = match record.get("lockfile") {
+fn section_aliases(section: &str) -> Option<&'static [(&'static [&'static str], &'static str)]> {
+    match section {
+        "lockfile" => Some(&LOCKFILE_FIELD_ALIASES),
+        "scripts" => Some(&SCRIPTS_FIELD_ALIASES),
+        _ => None,
+    }
+}
+
+/// The section `name` of `record`, with the fields the record holds as flat
+/// settings.
+fn grouped_section(
+    record: &Map<String, Value>,
+    name: &str,
+    aliases: &[(&[&str], &str)],
+) -> Map<String, Value> {
+    let mut section = match record.get(name) {
         Some(Value::Object(section)) => section.clone(),
         _ => Map::new(),
     };
-    for (path, alias) in LOCKFILE_FIELD_ALIASES {
-        let Some(value) = record.get(alias) else { continue };
+    for (path, alias) in aliases {
+        let Some(value) = record.get(*alias) else { continue };
         let (field, parents) = path.split_last().expect("an alias path names a field");
         let mut parent = &mut section;
         for name in parents {
@@ -349,13 +368,13 @@ fn grouped_lockfile_section(record: &Map<String, Value>) -> Value {
                 .or_insert_with(|| Value::Object(Map::new()))
                 .as_object_mut()
             else {
-                unreachable!("the record's lockfile section holds no field of an alias path");
+                unreachable!("the record's section holds no field of an alias path");
             };
             parent = nested;
         }
         parent.insert((*field).to_string(), value.clone());
     }
-    Value::Object(section)
+    section
 }
 
 /// The direct children of `globalPackagesConfig` are settings too. Deeper

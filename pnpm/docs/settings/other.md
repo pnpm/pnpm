@@ -349,9 +349,49 @@ The check compares the manifests, the lockfile, and the patch files by content, 
 
 When the check finds that nothing changed, pnpm skips the install, including the projects' own lifecycle scripts, such as `prepare`. Set this to `false` to run those scripts on every install.
 
+### scripts
+
+* Default: **unset**
+* Type: **Object**
+
+Groups the settings for running scripts:
+
+```yaml title="pnpm-workspace.yaml"
+scripts:
+  concurrency: 4
+  required: [build]
+  prePost: true
+  shell: bash
+```
+
+| Field | Flat setting |
+| --- | --- |
+| `concurrency` | [`workspaceConcurrency`](../workspaces.md#workspaceconcurrency) |
+| `required` | [`requiredScripts`](#requiredscripts) |
+| `prePost` | [`enablePrePostScripts`](#enableprepostscripts) |
+| `shell` | [`scriptShell`](#scriptshell) |
+| `shellEmulator` | [`shellEmulator`](#shellemulator) |
+| `nodeOptions` | [`nodeOptions`](./build.md#nodeoptions) |
+| `verifyDeps` | [`verifyDepsBeforeRun`](./build.md#verifydepsbeforerun) |
+
+Each field takes precedence over its flat setting in the same file. If you use included files, keep both spellings of a setting in the same file.
+
+The global `config.yaml` accepts only `shell`, `shellEmulator`, `nodeOptions`, and `verifyDeps`.
+
+These settings are not in the section:
+
+* [`ignoreScripts`](./build.md#ignorescripts), which also controls the build scripts of dependencies.
+* [`childConcurrency`](./build.md#childconcurrency), which limits the build scripts of dependencies during an install.
+
+Keep the flat settings until every contributor and CI job uses a pnpm version that supports `scripts`. Older versions ignore it.
+
+pnpm does not read `scripts` from environment variables. Use the variable of the flat setting, such as `PNPM_CONFIG_SCRIPT_SHELL`.
+
 ### requiredScripts
 
-Scripts listed in this array are required in each project selected by `pnpm -r run <script name>`. Otherwise, the run fails.
+Scripts listed in this array are required in each project selected by `pnpm -r run <script name>`. Otherwise, the run fails, even with `--if-present`.
+
+The workspace root is checked only when it is selected, for example with `--include-workspace-root`.
 
 ```yaml title="pnpm-workspace.yaml"
 requiredScripts:

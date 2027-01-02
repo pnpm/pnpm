@@ -140,16 +140,12 @@ pub(super) fn apply_hook_delta(
     WorkspaceSettings::expand_grouped_settings_delta(&mut delta)
         .into_diagnostic()
         .wrap_err(
-            "invalid agePolicy, trustPolicy, lockfile, init, fetch, or virtualStore from updateConfig",
+            "invalid agePolicy, trustPolicy, lockfile, init, fetch, virtualStore, or scripts from updateConfig",
         )?;
     let delta = filter_hook_delta(config, delta);
     let lockfile_dir_paths_before_hook =
         lockfile_dir_paths_before_hook(config, input, current, &delta, base_dir);
-    // `config_delta` only walks keys present in the hook output, so a
-    // `scriptShell` the hook deleted (pnpm: `undefined`, no shell) leaves no
-    // trace in the delta.
-    let script_shell_deleted =
-        input.get("scriptShell").is_some() && current.get("scriptShell").is_none();
+    let script_shell_deleted = is_script_shell_deleted(input, current, &delta);
     if delta.as_object().is_none_or(serde_json::Map::is_empty) && !script_shell_deleted {
         return Ok(());
     }
@@ -171,7 +167,7 @@ pub(super) fn apply_hook_delta(
         apply_lockfile_dir_change(config, paths_before_hook)
     });
     apply_state_dir_change(config, &delta);
-    apply_project_selector_changes(config, &delta, base_dir)?;
+    super::project_selectors::apply_project_selector_changes(config, &delta, base_dir)?;
     if delta.get("shamefullyHoist").is_some() || config.cli_settings.contains("shamefullyHoist") {
         config.apply_shamefully_hoist_derivation();
     }
@@ -180,6 +176,15 @@ pub(super) fn apply_hook_delta(
         node_path_refresh.apply_to(config);
     }
     Ok(())
+}
+
+/// Whether the hook deleted `scriptShell` (pnpm: `undefined`, no shell) without
+/// setting it through the `scripts` section. [`config_delta`] only walks keys
+/// present in the hook output, so the deletion leaves no trace in `delta`.
+fn is_script_shell_deleted(input: &Value, current: &Value, delta: &Value) -> bool {
+    input.get("scriptShell").is_some()
+        && current.get("scriptShell").is_none()
+        && delta.get("scriptShell").is_none()
 }
 
 /// Re-anchor the paths that follow the lockfile directory. `NODE_PATH` is
@@ -400,58 +405,6 @@ fn restore_defaults_of_nulled_settings(config: &mut Config, delta: &Value, base_
         let defaults = defaults.get_or_insert_with(Config::default);
         WorkspaceSettings::reset_setting_to_default::<Host>(config, defaults, key, base_dir);
     }
-}
-
-/// Apply the `filter` / `filterProd` selectors a hook set. Either one
-/// replaces the `{.}...` default, which pnpm falls back to only when
-/// nothing selected projects.
-///
-/// Relative directory selectors a hook sets are rebased from `base_dir` to
-/// [`Config::dir`] so they select the same projects when `--dir` or the
-/// working directory is not the workspace root.
-fn apply_project_selector_changes(
-    config: &mut Config,
-    delta: &Value,
-    base_dir: &Path,
-) -> Result<()> {
-    let filter = hook_selectors(delta, "filter")?;
-    let filter_prod = hook_selectors(delta, "filterProd")?;
-    if filter.is_none() && filter_prod.is_none() {
-        return Ok(());
-    }
-    let prev_filter = config.filter.clone();
-    let prev_filter_prod = config.filter_prod.clone();
-    let prefix = if config.dir.as_os_str().is_empty() { base_dir } else { &config.dir };
-    let rebase = |selector: String| {
-        pnpm_workspace_projects_filter::rebase_project_selector(&selector, base_dir, prefix)
-    };
-    if let Some(filter) = filter {
-        config.filter = filter.into_iter().map(rebase).collect();
-    } else if !config.cli_settings.contains("filter") {
-        config.filter.clear();
-    }
-    if let Some(filter_prod) = filter_prod {
-        config.filter_prod = filter_prod
-            .into_iter()
-            .map(rebase)
-            .collect();
-    }
-    if config.filter != prev_filter || config.filter_prod != prev_filter_prod {
-        config.filter_order.clear();
-    }
-    Ok(())
-}
-
-/// The selectors the hook output holds under `key`, if it set any.
-fn hook_selectors(delta: &Value, key: &str) -> Result<Option<Vec<String>>> {
-    delta
-        .get(key)
-        .filter(|value| !value.is_null())
-        .cloned()
-        .map(serde_json::from_value)
-        .transpose()
-        .into_diagnostic()
-        .wrap_err_with(|| format!("the updateConfig hook produced an invalid {key} value"))
 }
 
 /// `stateDir` resolves against the host's state root rather than the

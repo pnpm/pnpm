@@ -421,3 +421,22 @@ fn global_packages_virtual_store_dir_expands_its_placeholder() {
 
     assert_eq!(config.virtual_store_dir(), machine.pnpm_home.path().join("group-store"));
 }
+
+#[test]
+fn global_packages_scripts_section_expands_its_placeholders() {
+    fake_env!();
+    let machine = Machine::with_global_config(
+        "globalPackagesConfig:\n  scripts:\n    shell: '${GROUP_SHELL}'\n    nodeOptions: '${GROUP_OPTIONS}'\n",
+    );
+    set_fake_env(&[
+        ("XDG_CONFIG_HOME", machine.xdg_config_home()),
+        ("GROUP_SHELL", "bash"),
+        ("GROUP_OPTIONS", "--trace-warnings"),
+    ]);
+
+    let config =
+        global_packages_load().current::<FakeEnv>(machine.pnpm_home.path()).expect("load config");
+
+    assert_eq!(config.script_shell.as_deref(), Some("bash"));
+    assert_eq!(config.node_options.as_deref(), Some("--trace-warnings"));
+}

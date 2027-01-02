@@ -1039,3 +1039,37 @@ pub fn an_explicit_merge_setting_wins_over_the_branch_pattern() {
         Config::new().current::<HostExplicitlyNotMerging>(repo.path()).expect("yaml is valid");
     assert!(!config.merge_git_branch_lockfiles);
 }
+
+#[test]
+pub fn global_config_yaml_scripts_section_warns_about_its_project_only_fields() {
+    for (original, ignored) in [
+        ("scripts:\n  shell: bash\n  nodeOptions: --trace-warnings\n", None),
+        (
+            "scripts:\n  shell: bash\n  concurrency: 3\n  required: [build]\n  prePost: null\n",
+            Some(r#""scripts.concurrency", "scripts.required""#),
+        ),
+    ] {
+        let config_dir = tempdir().expect("config tempdir");
+        let config_file = config_dir.path().join("config.yaml");
+        fs::write(&config_file, original).expect("write global config.yaml");
+
+        let warnings = capture_warnings(|| {
+            let settings = crate::TrustedSettings::load_global(config_dir.path())
+                .expect("load global config.yaml")
+                .expect("global config.yaml is present");
+            assert_eq!(settings.settings.script_shell, Some(Some("bash".to_string())));
+            assert_eq!(settings.settings.workspace_concurrency, None);
+        });
+
+        let expected: Vec<String> = ignored
+            .iter()
+            .map(|fields| {
+                format!(
+                    r#"The following settings cannot be set in the global config file ("{}") and were ignored: {fields}. Move them to a project-level pnpm-workspace.yaml. To share these settings across projects, use config dependencies: https://pnpm.io/11.x/config-dependencies"#,
+                    config_file.display(),
+                )
+            })
+            .collect();
+        assert_eq!(warnings, expected, "{original:?}");
+    }
+}

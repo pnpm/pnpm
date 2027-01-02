@@ -612,6 +612,7 @@ const SETTINGS_NOT_READ_FROM_ENV: &[&str] = &[
     "remoteCache",
     "remoteSideEffectsCache",
     "requiredScripts",
+    "scripts",
     "tasks",
     "update",
     "versioning",

@@ -251,8 +251,7 @@ pub struct WorkspaceOrderingArgs {
     /// Process recursive workspace projects in their normal order.
     #[clap(long = "no-reverse", global = true, hide = true, overrides_with = "reverse")]
     pub no_reverse: bool,
-    /// Maximum number of workspace projects to process in parallel, or
-    /// `Infinity` for no limit.
+    /// Maximum number of tasks to run in parallel, or `Infinity` for no limit.
     #[clap(
         long = "workspace-concurrency",
         global = true,

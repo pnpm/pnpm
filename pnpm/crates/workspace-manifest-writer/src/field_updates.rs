@@ -20,7 +20,9 @@ use pnpm_config::naming_cases::to_kebab_case;
 use pnpm_workspace::{
     FETCH_FIELD_ALIASES,
     LOCKFILE_FIELD_ALIASES,
+    SCRIPTS_FIELD_ALIASES,
     VIRTUAL_STORE_FIELD_ALIASES,
+    is_cleared_by_null,
 };
 use std::{
     fs,
@@ -141,7 +143,7 @@ fn reject_shadowed_setting(
     if new_value.is_null() && has_flat_setting {
         return Ok(());
     }
-    let Some(nested) = shadowed_nested_setting(&document, section, path_in_section) else {
+    let Some(nested) = shadowed_nested_setting(&document, key, section, path_in_section) else {
         return Ok(());
     };
     Err(UpdateWorkspaceManifestError::ShadowedSetting {
@@ -171,9 +173,11 @@ fn is_scalar_shorthand_of(value: &serde_json::Value, field: &str) -> bool {
     }
 }
 
-/// The nested setting that shadows a flat one, when it holds a value.
+/// The nested setting that shadows the flat `key`, when it holds a value or a
+/// `null` that clears one.
 fn shadowed_nested_setting(
     document: &serde_json::Value,
+    key: &str,
     section: &str,
     path_in_section: &[&str],
 ) -> Option<String> {
@@ -186,7 +190,7 @@ fn shadowed_nested_setting(
         value = value.get(*field)?;
         nested = format!("{nested}.{field}");
     }
-    (!value.is_null()).then_some(nested)
+    (!value.is_null() || is_cleared_by_null(key)).then_some(nested)
 }
 
 /// The section, and the path in it, that take precedence over the flat
@@ -201,6 +205,7 @@ fn grouped_field(key: &str) -> Option<(&'static str, &'static [&'static str])> {
             ("lockfile", LOCKFILE_FIELD_ALIASES.as_slice()),
             ("fetch", FETCH_FIELD_ALIASES.as_slice()),
             ("virtualStore", VIRTUAL_STORE_FIELD_ALIASES.as_slice()),
+            ("scripts", SCRIPTS_FIELD_ALIASES.as_slice()),
         ]
         .into_iter()
         .find_map(|(section, aliases)| {
