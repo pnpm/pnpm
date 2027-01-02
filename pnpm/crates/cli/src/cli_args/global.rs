@@ -49,6 +49,7 @@ use miette::{
     IntoDiagnostic,
 };
 use pnpm_config::{
+    CheckGlobalBinDirError,
     Config,
     check_global_bin_dir,
 };
@@ -159,23 +160,67 @@ pub(crate) enum OffPathBinDir {
 /// package is installed and linked in the bin directory even when that
 /// directory is not on `PATH` yet. Failing there would make the first global
 /// install impossible for users whose shell was not yet configured.
-fn check_bin_dir(global_bin_dir: &Path, off_path: OffPathBinDir) -> miette::Result<()> {
+fn check_bin_dir<Reporter: self::Reporter>(
+    global_bin_dir: &Path,
+    off_path: OffPathBinDir,
+    pnpm_home_dir: Option<&Path>,
+) -> miette::Result<()> {
     fs::create_dir_all(global_bin_dir)
         .map_err(|error| {
             let bin_dir = global_bin_dir.display();
             miette::miette!("failed to create the global bin directory {bin_dir}: {error}")
         })?;
-    match (
-        check_global_bin_dir(global_bin_dir, std::env::var("PATH").ok().as_deref(), true),
-        off_path,
-    ) {
-        (Ok(()), _) => Ok(()),
-        (Err(pnpm_config::CheckGlobalBinDirError::NotInPath { .. }), OffPathBinDir::Allow) => {
-            bootstrap::repair_off_path_global_bin();
+    let path_env = std::env::var("PATH").ok();
+    match off_path {
+        OffPathBinDir::Refuse => require_on_path(global_bin_dir, path_env.as_deref()),
+        OffPathBinDir::Allow => {
+            allow_off_path::<Reporter>(global_bin_dir, path_env.as_deref(), pnpm_home_dir)
+        }
+    }
+}
+
+fn require_on_path(global_bin_dir: &Path, path_env: Option<&str>) -> miette::Result<()> {
+    check_global_bin_dir(global_bin_dir, path_env, true).map_err(miette::Report::new)
+}
+
+fn allow_off_path<Reporter: self::Reporter>(
+    global_bin_dir: &Path,
+    path_env: Option<&str>,
+    pnpm_home_dir: Option<&Path>,
+) -> miette::Result<()> {
+    match check_global_bin_dir(global_bin_dir, path_env, true) {
+        Ok(()) => Ok(()),
+        Err(CheckGlobalBinDirError::NotInPath {
+            global_bin_dir: configured_bin_dir,
+            hint,
+        }) => {
+            handle_off_path::<Reporter>(&configured_bin_dir, &hint, pnpm_home_dir);
             Ok(())
         }
-        (Err(error), _) => Err(miette::Report::new(error)),
+        Err(error) => Err(miette::Report::new(error)),
     }
+}
+
+fn handle_off_path<Reporter: self::Reporter>(
+    global_bin_dir: &Path,
+    hint: &str,
+    pnpm_home_dir: Option<&Path>,
+) {
+    warn_off_path_global_bin::<Reporter>(global_bin_dir, hint);
+    if !bootstrap::auto_setup_enabled() {
+        return;
+    }
+    if let Err(error) = bootstrap::setup_global_pnpm(pnpm_home_dir, global_bin_dir) {
+        warn_global::<Reporter>(error);
+    }
+}
+
+fn warn_off_path_global_bin<Reporter: self::Reporter>(global_bin_dir: &Path, hint: &str) {
+    let message = format!(
+        "The configured global bin directory \"{}\" is not in PATH. Add it to PATH. {hint} Set PNPM_AUTO_SETUP=1 to let pnpm run setup automatically.",
+        global_bin_dir.display()
+    );
+    warn_global::<Reporter>(message);
 }
 
 /// Options for [`handle_global_add`] beyond the packages to install.
@@ -224,7 +269,11 @@ pub async fn handle_global_add<Reporter: self::Reporter + 'static>(
     let groups = tool_install_selectors(groups);
 
     let (global_pkg_dir, global_bin_dir) = global_dirs(base_config)?;
-    check_bin_dir(&global_bin_dir, options.off_path_bin_dir)?;
+    check_bin_dir::<Reporter>(
+        &global_bin_dir,
+        options.off_path_bin_dir,
+        base_config.pnpm_home_dir.as_deref(),
+    )?;
     warn_about_legacy_global_settings::<Reporter>(base_config, &global_pkg_dir)?;
     let target = GlobalInstallTarget {
         base_config,
@@ -264,7 +313,11 @@ pub async fn handle_global_update<Reporter: self::Reporter + 'static>(
     supported_architectures: Option<SupportedArchitectures>,
 ) -> miette::Result<()> {
     let (global_pkg_dir, global_bin_dir) = global_dirs(base_config)?;
-    check_bin_dir(&global_bin_dir, OffPathBinDir::Refuse)?;
+    check_bin_dir::<Reporter>(
+        &global_bin_dir,
+        OffPathBinDir::Refuse,
+        base_config.pnpm_home_dir.as_deref(),
+    )?;
     warn_about_legacy_global_settings::<Reporter>(base_config, &global_pkg_dir)?;
     clean_orphaned_install_dirs(&global_pkg_dir);
 

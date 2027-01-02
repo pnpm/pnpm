@@ -127,6 +127,7 @@ impl Config {
         // `globalPkgDir = (globalDir ?? <pnpm-home>/global)/v11` and
         // `bin = globalBinDir ?? <pnpm-home>/bin`.
         let pnpm_home_dir = default_pnpm_home_dir::<Sys>();
+        self.pnpm_home_dir = pnpm_home_dir.clone();
         let global_dir_root = self.global_dir
             .clone()
             .or_else(|| {
